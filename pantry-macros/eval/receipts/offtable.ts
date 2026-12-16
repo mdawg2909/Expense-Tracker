@@ -1,5 +1,5 @@
 /**
- * Products a UK shopper buys that the app has no food for, written as tills
+ * Products a UK shopper buys that the app has no food for (pitta bread left the list when pitta became a food), written as tills
  * print them. Many contain the name of a food it does know. None of them may
  * go into the pantry without a tap: each one that does is "sure and wrong".
  * Written before the parser was run on them; not used to tune it.
@@ -11,6 +11,6 @@ export const OFF_TABLE_LINES = [
   "BLUEBERRY MUFFINS 4PK", "STRAWBERRY YOGHURT 4X125G", "POTATO WAFFLES 8PK", "OVEN CHIPS 1.5KG", "GARLIC MAYO 250ML",
   "CHILLI CON CARNE READY MEAL 400G", "TUNA MAYO SANDWICH", "EGG MAYO SANDWICH", "MUSHROOM SOUP 400G", "CARROT CAKE 300G",
   "ORANGE JUICE 1L", "LEMON CURD 320G", "HONEY NUT CORNFLAKES 500G", "OAT BISCUITS 300G", "RICE CAKES 130G",
-  "TORTILLA CHIPS 200G", "PITTA BREAD 6PK", "BEEF STOCK POT 4PK", "CHICKEN GRAVY GRANULES 200G", "SPINACH AND RICOTTA TORTELLONI 300G",
+  "TORTILLA CHIPS 200G", "BEEF STOCK POT 4PK", "CHICKEN GRAVY GRANULES 200G", "SPINACH AND RICOTTA TORTELLONI 300G",
   "PEPPERONI PIZZA 400G", "SWEET CHILLI SAUCE 250ML", "CREAM CHEESE 180G", "COTTAGE PIE 400G", "CHOCOLATE DIGESTIVES 300G",
 ];
