@@ -141,6 +141,20 @@
     "name": "Butter, salted"
    }
   },
+  "butternut-squash": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 8.3,
+    "fat": 0.1,
+    "kcal": 36,
+    "protein": 1.1
+   },
+   "source": {
+    "code": "13-355",
+    "db": "CoFID 2021",
+    "name": "Squash, butternut, raw"
+   }
+  },
   "carrots": {
    "carbBasis": "available",
    "per100g": {
@@ -153,6 +167,34 @@
     "code": "13-496",
     "db": "CoFID 2021",
     "name": "Carrots, old, raw"
+   }
+  },
+  "cashews": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 18.1,
+    "fat": 48.2,
+    "kcal": 573,
+    "protein": 17.7
+   },
+   "source": {
+    "code": "14-811",
+    "db": "CoFID 2021",
+    "name": "Cashew nuts, kernel only, plain"
+   }
+  },
+  "cauliflower": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 4.4,
+    "fat": 0.4,
+    "kcal": 30,
+    "protein": 2.5
+   },
+   "source": {
+    "code": "13-512",
+    "db": "CoFID 2021",
+    "name": "Cauliflower, raw"
    }
   },
   "cheddar": {
@@ -239,6 +281,20 @@
     "name": "Tomatoes, canned, whole contents"
    }
   },
+  "coconut-milk-light": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 2.0,
+    "fat": 7.7,
+    "kcal": 79,
+    "protein": 0.7
+   },
+   "source": {
+    "code": "14-890",
+    "db": "CoFID 2021",
+    "name": "Coconut milk, reduced fat, retail"
+   }
+  },
   "cod": {
    "carbBasis": "available",
    "cookedSource": {
@@ -258,6 +314,20 @@
     "code": "16-372",
     "db": "CoFID 2021",
     "name": "Cod, flesh only, raw"
+   }
+  },
+  "coriander": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 1.2,
+    "fat": 0.5,
+    "kcal": 18,
+    "protein": 2.1
+   },
+   "source": {
+    "code": "13-888",
+    "db": "CoFID 2021",
+    "name": "Coriander leaves, fresh"
    }
   },
   "cottage-cheese": {
@@ -309,6 +379,69 @@
     "name": "Couscous, plain, raw"
    }
   },
+  "cream-cheese-light": {
+   "carbBasis": "by-difference",
+   "per100g": {
+    "carbs": 6.7,
+    "fat": 16.7,
+    "kcal": 208,
+    "protein": 7.8
+   },
+   "source": {
+    "code": "169079",
+    "db": "FDC SR Legacy",
+    "name": "Cheese, cream, low fat"
+   }
+  },
+  "cucumber": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 1.2,
+    "fat": 0.6,
+    "kcal": 14,
+    "protein": 1.0
+   },
+   "source": {
+    "code": "13-523",
+    "db": "CoFID 2021",
+    "name": "Cucumber, raw, flesh and skin"
+   }
+  },
+  "curry-paste": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 11.3,
+    "fat": 21.3,
+    "kcal": 253,
+    "protein": 4.7
+   },
+   "source": {
+    "code": "17-720",
+    "db": "CoFID 2021",
+    "name": "Curry paste"
+   }
+  },
+  "egg-noodles": {
+   "carbBasis": "available",
+   "cookedSource": {
+    "by": "dryMatter",
+    "code": "11-724",
+    "db": "CoFID 2021",
+    "name": "Noodles, egg, medium, dried, boiled in unsalted water"
+   },
+   "cookedYield": 2.13,
+   "per100g": {
+    "carbs": 72.6,
+    "fat": 2.0,
+    "kcal": 338,
+    "protein": 12.0
+   },
+   "source": {
+    "code": "11-719",
+    "db": "CoFID 2021",
+    "name": "Noodles, egg, dried, raw"
+   }
+  },
   "eggs": {
    "carbBasis": "available",
    "per100g": {
@@ -351,6 +484,20 @@
     "name": "Garlic, raw"
    }
   },
+  "ginger": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 8.1,
+    "fat": 0.8,
+    "kcal": 44,
+    "protein": 1.8
+   },
+   "source": {
+    "code": "13-890",
+    "db": "CoFID 2021",
+    "name": "Ginger, fresh"
+   }
+  },
   "greek-yogurt-0": {
    "carbBasis": "by-difference",
    "per100g": {
@@ -363,6 +510,20 @@
     "code": "170894",
     "db": "FDC SR Legacy",
     "name": "Yogurt, Greek, plain, nonfat (Includes foods for USDA's Food Distribution Program)"
+   }
+  },
+  "green-beans": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 3.1,
+    "fat": 0.4,
+    "kcal": 24,
+    "protein": 2.1
+   },
+   "source": {
+    "code": "13-514",
+    "db": "CoFID 2021",
+    "name": "Beans, green, raw"
    }
   },
   "honey": {
@@ -428,6 +589,48 @@
     "name": "Lentils, red, split, dried, raw"
    }
   },
+  "lettuce": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 1.4,
+    "fat": 0.1,
+    "kcal": 11,
+    "protein": 1.2
+   },
+   "source": {
+    "code": "13-520",
+    "db": "CoFID 2021",
+    "name": "Lettuce, average, raw"
+   }
+  },
+  "lime": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 0.8,
+    "fat": 0.3,
+    "kcal": 9,
+    "protein": 0.7
+   },
+   "source": {
+    "code": "14-131",
+    "db": "CoFID 2021",
+    "name": "Limes, flesh only"
+   }
+  },
+  "mango-chutney": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 48.3,
+    "fat": 0.1,
+    "kcal": 189,
+    "protein": 0.7
+   },
+   "source": {
+    "code": "17-343",
+    "db": "CoFID 2021",
+    "name": "Chutney, mango, sweet"
+   }
+  },
   "milk-semi": {
    "carbBasis": "available",
    "per100g": {
@@ -442,6 +645,20 @@
     "name": "Milk, semi-skimmed, pasteurised, average"
    }
   },
+  "mozzarella": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 0.0,
+    "fat": 20.3,
+    "kcal": 257,
+    "protein": 18.6
+   },
+   "source": {
+    "code": "12-360",
+    "db": "CoFID 2021",
+    "name": "Cheese, Mozzarella, fresh"
+   }
+  },
   "mushrooms": {
    "carbBasis": "available",
    "per100g": {
@@ -454,6 +671,20 @@
     "code": "13-505",
     "db": "CoFID 2021",
     "name": "Mushrooms, white, raw"
+   }
+  },
+  "naan": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 50.2,
+    "fat": 7.3,
+    "kcal": 285,
+    "protein": 7.8
+   },
+   "source": {
+    "code": "11-973",
+    "db": "CoFID 2021",
+    "name": "Bread, naan, retail"
    }
   },
   "oats": {
@@ -482,6 +713,20 @@
     "code": "17-038",
     "db": "CoFID 2021",
     "name": "Oil, olive"
+   }
+  },
+  "parmesan": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 0.9,
+    "fat": 29.7,
+    "kcal": 415,
+    "protein": 36.2
+   },
+   "source": {
+    "code": "12-526",
+    "db": "CoFID 2021",
+    "name": "Cheese, Parmesan, fresh"
    }
   },
   "pasta": {
@@ -531,6 +776,48 @@
     "code": "13-527",
     "db": "CoFID 2021",
     "name": "Peas, frozen, raw"
+   }
+  },
+  "pesto": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 3.9,
+    "fat": 42.5,
+    "kcal": 420,
+    "protein": 5.6
+   },
+   "source": {
+    "code": "17-622",
+    "db": "CoFID 2021",
+    "name": "Pesto, green"
+   }
+  },
+  "pineapple": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 12.2,
+    "fat": 0.0,
+    "kcal": 47,
+    "protein": 0.3
+   },
+   "source": {
+    "code": "14-211",
+    "db": "CoFID 2021",
+    "name": "Pineapple, canned in juice, whole contents"
+   }
+  },
+  "pitta": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 55.1,
+    "fat": 1.3,
+    "kcal": 255,
+    "protein": 9.1
+   },
+   "source": {
+    "code": "11-974",
+    "db": "CoFID 2021",
+    "name": "Bread, pitta, white"
    }
   },
   "potatoes": {
@@ -617,6 +904,27 @@
     "name": "Pepper, capsicum, red, raw"
    }
   },
+  "rice-noodles": {
+   "carbBasis": "by-difference",
+   "cookedSource": {
+    "by": "dryMatter",
+    "code": "168914",
+    "db": "FDC SR Legacy",
+    "name": "Rice noodles, cooked"
+   },
+   "cookedYield": 3.36,
+   "per100g": {
+    "carbs": 78.6,
+    "fat": 0.6,
+    "kcal": 364,
+    "protein": 6.0
+   },
+   "source": {
+    "code": "169742",
+    "db": "FDC SR Legacy",
+    "name": "Rice noodles, dry"
+   }
+  },
   "salmon": {
    "carbBasis": "available",
    "cookedSource": {
@@ -694,6 +1002,20 @@
     "name": "Spinach, baby, raw"
    }
   },
+  "spring-onions": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 3.0,
+    "fat": 0.5,
+    "kcal": 23,
+    "protein": 2.0
+   },
+   "source": {
+    "code": "13-352",
+    "db": "CoFID 2021",
+    "name": "Spring onions, bulbs and tops, raw"
+   }
+  },
   "stock-cube": {
    "carbBasis": "by-difference",
    "per100g": {
@@ -727,6 +1049,20 @@
     "code": "13-463",
     "db": "CoFID 2021",
     "name": "Sweet potato, raw, flesh only"
+   }
+  },
+  "sweetcorn": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 13.9,
+    "fat": 1.7,
+    "kcal": 78,
+    "protein": 2.6
+   },
+   "source": {
+    "code": "13-529",
+    "db": "CoFID 2021",
+    "name": "Sweetcorn kernels, canned in water, drained"
    }
   },
   "tofu": {

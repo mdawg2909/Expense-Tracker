@@ -1,0 +1,11 @@
+/** Every recipe template, each one a dish with its own title and method. */
+import type { Template } from "./kit";
+import { RICE_BOWLS, SALADS, SKEWERS, TRAYBAKES, WRAPS_ } from "./bowls";
+import { BREAKFAST_TEMPLATES } from "./breakfast";
+import { CURRY_TEMPLATES } from "./curries";
+import { MEXICAN_TEMPLATES } from "./mexican";
+import { NOODLE_TEMPLATES } from "./noodles";
+import { PASTA_TEMPLATES } from "./pasta";
+import { RICE_TEMPLATES } from "./rice";
+
+export const TEMPLATES: Template[] = [...RICE_BOWLS, ...TRAYBAKES, ...WRAPS_, ...SALADS, ...SKEWERS, ...CURRY_TEMPLATES, ...PASTA_TEMPLATES, ...NOODLE_TEMPLATES, ...RICE_TEMPLATES, ...MEXICAN_TEMPLATES, ...BREAKFAST_TEMPLATES];
