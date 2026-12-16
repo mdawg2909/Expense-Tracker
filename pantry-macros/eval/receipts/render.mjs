@@ -69,3 +69,12 @@ export async function renderAll(receipts, outDir) {
   await browser.close();
   return shots;
 }
+
+/** One photo of any receipt text, in a named condition. */
+export async function renderText(text, variant, file, seed = 7) {
+  const browser = await chromium.launch();
+  const p = await browser.newPage({ viewport: { width: 1500, height: 2000 }, deviceScaleFactor: 1 });
+  await p.setContent(page(text, variant, seed));
+  await p.screenshot({ path: file, type: "jpeg", quality: 82 });
+  await browser.close();
+}
