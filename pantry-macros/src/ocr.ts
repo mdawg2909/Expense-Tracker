@@ -12,6 +12,7 @@ let firstUse = !localStorage.getItem("pantry-macros:ocr-ready");
 export const ocrFirstUse = () => firstUse;
 
 async function start(): Promise<Worker> {
+  if (import.meta.env.MODE === "artifact") throw new Error("The artifact copy has no photo reader.");
   const { createWorker, OEM, PSM } = await import("tesseract.js");
   const base = new URL("ocr/", document.baseURI).href;
   const w = await createWorker("eng", OEM.LSTM_ONLY, {

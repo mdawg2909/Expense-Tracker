@@ -27,7 +27,18 @@ function devApi(): Plugin {
   };
 }
 
-export default defineConfig({
+/**
+ * `--mode artifact` builds a copy to publish as a Claude artifact: relative
+ * paths, and fonts and the text reader from the CDNs that page may load,
+ * so the copy holds only files built from this code.
+ */
+export default defineConfig(({ mode }) => ({
   plugins: [preact(), devApi()],
   server: { host: true },
-});
+  ...(mode === "artifact" && {
+    base: "./",
+    publicDir: false,
+    build: { outDir: "dist-artifact" },
+    resolve: { alias: [{ find: /^@fontsource\/.*\.css$/, replacement: "/src/styles/no-fonts.css" }] },
+  }),
+}));

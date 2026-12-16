@@ -7,3 +7,4 @@ dist/
 .hallmark/shots/
 /screens/
 public/ocr/
+dist-artifact/

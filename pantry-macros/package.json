@@ -11,7 +11,8 @@
     "start": "npm run build && tsx server/serve.ts",
     "find-ai": "tsx server/find-ai.ts",
     "predev": "node scripts/ocr-assets.mjs",
-    "prebuild": "node scripts/ocr-assets.mjs"
+    "prebuild": "node scripts/ocr-assets.mjs",
+    "build:artifact": "tsc -p . && vite build --mode artifact && node scripts/artifact.mjs"
   },
   "keywords": [],
   "author": "",

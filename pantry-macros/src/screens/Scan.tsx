@@ -31,7 +31,16 @@ export function ScanScreen() {
         <h1 id="scan-h">Scan</h1>
       </header>
 
-      <div class="capture">
+      {import.meta.env.MODE === "artifact" ? (
+        // the artifact copy: no photo reader inside a Claude page; iPhone Live Text reads receipts into the box
+        <div class="capture">
+          <button class="btn btn--primary btn--wide capture__main" onClick={() => setTyping(true)}>
+            Type or scan a receipt
+          </button>
+          <p class="note">On an iPhone, tap the text box, then Scan Text, and point the camera at the receipt. Or type what is in your fridge.</p>
+        </div>
+      ) : (
+        <div class="capture">
         <label class="btn btn--primary btn--wide capture__main">
           <input class="visually-hidden" type="file" accept="image/*" capture="environment" onChange={onFiles} />
           Take a photo
@@ -51,6 +60,7 @@ export function ScanScreen() {
             : "Receipts are read on your phone: lay one flat and fill the frame. Each photo is deleted once it is read. For a fridge or loose food, tap Type or paste."}
         </p>
       </div>
+      )}
 
       {s.photos.length > 0 && (
         <ul class="jobs" role="list" aria-label="Photos">
