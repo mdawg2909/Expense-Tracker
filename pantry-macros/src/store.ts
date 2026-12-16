@@ -11,6 +11,7 @@ export interface ScanRecord {
   kind: string; // receipt, pantry, list…
   count: number;
   names: string[];
+  dropped?: { line: string; why: string }[]; // lines left out as not food
 }
 
 export interface ShopItem {
@@ -25,13 +26,9 @@ export interface PhotoJob {
   label: string; // "Photo 1"
   status: "queued" | "reading" | "failed" | "blurry";
   detail?: string; // what "reading" is doing right now
+  progress?: number; // 0 to 1, from Tesseract's own progress events
+  soft?: boolean; // readable but soft: everything it finds waits to be checked
   error?: { message: string; fix: string };
-}
-
-export interface ReviewDraft {
-  items: (InventoryItem & { keep: boolean })[];
-  dropped: { line: string; why: string }[];
-  kinds: string[];
 }
 
 export interface State {
@@ -42,7 +39,7 @@ export interface State {
   saved: Recipe[];
   history: ScanRecord[];
   shopping: ShopItem[];
-  review: ReviewDraft | null;
+  check: InventoryItem[]; // lines the reader was not sure of, waiting for a tap on Scan
   photos: PhotoJob[];
 }
 
@@ -56,7 +53,7 @@ const initial: State = {
   saved: [],
   history: [],
   shopping: [],
-  review: null,
+  check: [],
   photos: [],
 };
 
@@ -64,7 +61,11 @@ function load(): State {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return initial;
-    const s = { ...initial, ...JSON.parse(raw) } as State;
+    const saved = JSON.parse(raw) as Partial<State> & { review?: { items: InventoryItem[] } | null };
+    // an older version kept a review list to confirm: its lines now wait to be checked
+    const { review, ...rest } = saved;
+    const s = { ...initial, ...rest } as State;
+    if (review?.items?.length) s.check = [...(s.check ?? []), ...review.items.map(({ keep: _k, ...i }: InventoryItem & { keep?: boolean }) => i)];
     // a reload mid-read: those photos are waiting again, not reading
     s.photos = s.photos.map((p) => (p.status === "reading" ? { ...p, status: "queued" } : p));
     return s;

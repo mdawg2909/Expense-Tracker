@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import type { Macros } from "../shared/foods";
+import { holdUndo, undoNow, useUndo } from "./undo";
 
 /* ------------------------------------------------------------------ icons */
 
@@ -53,6 +54,67 @@ export function Sheet(props: { open: boolean; title: string; onClose: () => void
   );
 }
 
+/* ------------------------------------------------------------------ dock
+ * The screen's main actions, held at the bottom above the tab bar. It tells
+ * the undo bar its height so the two never overlap.
+ */
+export function Dock(props: { children: ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement.style;
+    // with large text a pinned dock would eat the screen: let it scroll with the page instead
+    const set = () => {
+      el.classList.remove("dock--flow");
+      const tall = el.offsetHeight > innerHeight * 0.25;
+      el.classList.toggle("dock--flow", tall);
+      root.setProperty("--dock-h", tall ? "0px" : `${el.offsetHeight}px`);
+    };
+    set();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    addEventListener("resize", set);
+    return () => {
+      ro?.disconnect();
+      removeEventListener("resize", set);
+      root.removeProperty("--dock-h");
+    };
+  }, []);
+  return (
+    <div class="dock" ref={ref}>
+      {props.children}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------- undo bar
+ * Changes happen at once; this offers the way back for ten seconds, longer
+ * while a finger or focus rests on it. Announced politely to VoiceOver.
+ */
+export function UndoBar() {
+  const u = useUndo();
+  return (
+    <div class="undo-layer" aria-live="polite">
+      {u && (
+        <div
+          key={u.id}
+          class="undo"
+          onPointerEnter={() => holdUndo(true)}
+          onPointerLeave={() => holdUndo(false)}
+          onFocusIn={() => holdUndo(true)}
+          onFocusOut={() => holdUndo(false)}
+        >
+          <span class="undo__msg">{u.message}</span>
+          <button class="btn btn--small undo__btn" onClick={undoNow}>
+            Undo
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* --------------------------------------------- the macro readout (signature)
  * A nutrition-facts panel: heavy rules, the energy figure set huge, then the
  * three macros. With `actual`, each row shows where the serving lands inside
@@ -69,7 +131,7 @@ export function Readout(props: { target: Macros; actual?: Macros; tolerance: num
   const main = actual ?? target;
   const Tag = props.onEdit ? "button" : "div";
   return (
-    <Tag class={`readout${props.onEdit ? " readout--button" : ""}${props.compact ? " readout--compact" : ""}`} onClick={props.onEdit} type={props.onEdit ? "button" : undefined} aria-label={props.onEdit ? `${props.caption}: ${Math.round(target.kcal)} kcal, ${Math.round(target.protein)} g protein, ${Math.round(target.carbs)} g carbohydrate, ${Math.round(target.fat)} g fat. Change targets` : undefined}>
+    <Tag class={`readout${props.onEdit ? " readout--button" : ""}${props.compact ? " readout--compact" : ""}`} onClick={props.onEdit} type={props.onEdit ? "button" : undefined}>
       <span class="readout__caption">
         {props.caption}
         {props.onEdit && <span class="readout__edit">Change</span>}

@@ -39,4 +39,11 @@ describe("remember on this device", () => {
     expect(getLearned()).toEqual({ [lineKey("TRKY BRST MNC")]: "turkey-mince", [lineKey("PRVNCL SCE")]: "not-food" });
     expect(localStorage.getItem("pantry-macros:learned:v1")).toBeTruthy();
   });
+  it("forgets a correction when you undo it", async () => {
+    const { forget, getLearned, remember } = await import("../src/learned");
+    remember("PRVNCL SCE 350G", "not-food");
+    remember("TRKY BRST MNC 500G", "turkey-mince");
+    forget("PRVNCL SCE 350G £1.10");
+    expect(getLearned()).toEqual({ [lineKey("TRKY BRST MNC")]: "turkey-mince" });
+  });
 });

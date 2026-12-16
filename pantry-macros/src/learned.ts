@@ -24,3 +24,16 @@ export function remember(raw: string, foodId: string | typeof NOT_FOOD): void {
     // storage full or blocked: the correction still applies this time
   }
 }
+
+/** Undo a correction: the line is read fresh next time. */
+export function forget(raw: string): void {
+  const key = lineKey(raw);
+  const all = getLearned();
+  if (!key || !(key in all)) return;
+  delete all[key];
+  try {
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    /* as above */
+  }
+}

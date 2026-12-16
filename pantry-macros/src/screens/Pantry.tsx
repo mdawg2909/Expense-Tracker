@@ -3,8 +3,9 @@ import { FOOD_BY_ID, FOODS, matchFood, sourceLabel } from "../../shared/foods";
 import { remember } from "../learned";
 import { describeQty } from "../../shared/receipt";
 import type { InventoryItem, Unit } from "../../shared/types";
-import { uid, update, useStore } from "../store";
-import { Sheet } from "../ui";
+import { getState, uid, update, useStore } from "../store";
+import { Dock, Sheet } from "../ui";
+import { offerUndo } from "../undo";
 
 export function PantryScreen() {
   const s = useStore();
@@ -14,18 +15,15 @@ export function PantryScreen() {
   const stapleFoods = FOODS.filter((f) => f.role === "fat" || f.role === "flavour");
 
   return (
-    <section class="screen" aria-labelledby="pantry-h">
+    <section class="screen screen--dock" aria-labelledby="pantry-h">
       <header class="screen__head">
         <h1 id="pantry-h">Pantry</h1>
-        <button class="btn btn--quiet btn--small" onClick={() => setEditing({ id: "", foodId: null, name: "", quantity: null, unit: "g", grams: null, uncertain: false, source: "manual" })}>
-          Add item
-        </button>
       </header>
 
       {s.inventory.length === 0 && (
         <div class="empty">
           <h2>Your pantry is empty</h2>
-          <p>Scan a receipt, photograph your fridge, or add items one at a time.</p>
+          <p>Scan a receipt, type a list, or add items one at a time.</p>
           <a class="btn btn--primary" href="#scan">
             Scan food
           </a>
@@ -80,6 +78,12 @@ export function PantryScreen() {
         })}
       </ul>
 
+      <Dock>
+        <button class="btn btn--quiet btn--wide" onClick={() => setEditing({ id: "", foodId: null, name: "", quantity: null, unit: "g", grams: null, uncertain: false, source: "manual" })}>
+          Add an item
+        </button>
+      </Dock>
+
       <EditSheet item={editing} onClose={() => setEditing(null)} />
     </section>
   );
@@ -101,7 +105,19 @@ function ItemRow(props: { item: InventoryItem; onEdit: () => void }) {
   );
 }
 
-function EditSheet(props: { item: InventoryItem | null; onClose: () => void }) {
+/**
+ * Edit one item. In Pantry it saves into the inventory; the Check card on
+ * Scan passes its own save and remove. Either way a receipt line you name is
+ * remembered, so it reads right next time.
+ */
+export function EditSheet(props: {
+  item: InventoryItem | null;
+  onClose: () => void;
+  onSave?: (next: InventoryItem) => void;
+  onRemove?: () => void;
+  removeLabel?: string;
+  saveLabel?: string;
+}) {
   const it = props.item;
   const [name, setName] = useState("");
   const [qty, setQty] = useState("");
@@ -122,13 +138,20 @@ function EditSheet(props: { item: InventoryItem | null; onClose: () => void }) {
     const food = hit?.food;
     const g = q == null ? null : unit === "each" ? (food?.unitGrams ? q * food.unitGrams : null) : q;
     const next: InventoryItem = { ...it!, id: it!.id || uid(), name: name.trim() || it!.name, foodId: food?.id ?? null, quantity: q, unit, grams: g, uncertain: false, reason: undefined };
-    update((s) => ({ inventory: it!.id ? s.inventory.map((x) => (x.id === it!.id ? next : x)) : [...s.inventory, next] }));
+    if (props.onSave) props.onSave(next);
+    else update((s) => ({ inventory: it!.id ? s.inventory.map((x) => (x.id === it!.id ? next : x)) : [...s.inventory, next] }));
     // a receipt line you named or confirmed is read the same way next time
-    if (it!.raw && it!.source === "receipt" && food && (food.id !== it!.foodId || it!.uncertain)) remember(it!.raw, food.id);
+    if (it!.raw && it!.source === "receipt" && food && (food.id !== it!.foodId || it!.uncertain || props.onSave)) remember(it!.raw, food.id);
     props.onClose();
   }
   function remove() {
-    update((s) => ({ inventory: s.inventory.filter((x) => x.id !== it!.id) }));
+    if (props.onRemove) props.onRemove();
+    else {
+      const gone = it!;
+      const at = getState().inventory.findIndex((x) => x.id === gone.id);
+      update((s) => ({ inventory: s.inventory.filter((x) => x.id !== gone.id) }));
+      offerUndo(`Removed ${gone.name}`, () => update((s) => ({ inventory: [...s.inventory.slice(0, at), gone, ...s.inventory.slice(at)] })));
+    }
     props.onClose();
   }
 
@@ -141,11 +164,11 @@ function EditSheet(props: { item: InventoryItem | null; onClose: () => void }) {
         <>
           {it.id && (
             <button class="btn btn--quiet" onClick={remove}>
-              Remove
+              {props.removeLabel ?? "Remove"}
             </button>
           )}
           <button class="btn btn--primary btn--grow" onClick={save} disabled={!name.trim()}>
-            {it.uncertain ? "Looks right" : "Save"}
+            {props.saveLabel ?? (it.uncertain ? "Looks right" : "Save")}
           </button>
         </>
       }

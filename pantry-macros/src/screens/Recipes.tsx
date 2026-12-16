@@ -55,7 +55,7 @@ export function RecipesScreen() {
       {s.inventory.length === 0 ? (
         <div class="empty">
           <h2>Nothing in the pantry yet</h2>
-          <p>Recipes are built from what you have. Photograph a receipt or your fridge, or type a list.</p>
+          <p>Recipes are built from what you have. Photograph a receipt or type a list.</p>
           <a class="btn btn--primary" href="#scan">
             Scan food
           </a>
@@ -98,7 +98,7 @@ export function RecipesScreen() {
               </p>
             )}
           </div>}
-          <p class="fineprint">Macros are estimates from USDA FoodData Central and Open Food Facts, per serving. Brands and cooking change them.</p>
+          <p class="fineprint">Macros per serving are estimates from CoFID 2021 and USDA FoodData Central, by raw weight. Each recipe names its sources. Brands and cooking change them.</p>
         </>
       )}
 
@@ -137,19 +137,10 @@ export function RecipeLabel(props: { recipe: Recipe; tolerance: number; onOpen: 
             <dd class="num">{Math.round(m.fat)} g</dd>
           </div>
         </dl>
-        <Stamp within={r.fit.within} worst={r.fit.worstPct} />
+        {!r.fit.within && <span class="label__off num">{Math.round(r.fit.worstPct)}% off</span>}
       </div>
       {r.extras.length > 0 && <p class="label__buy">To buy: {r.extras.join(", ").toLowerCase()}</p>}
     </li>
-  );
-}
-
-export function Stamp(props: { within: boolean; worst: number }) {
-  return (
-    <span class={`stamp${props.within ? "" : " stamp--off"}`}>
-      <span>{props.within ? "On target" : "Off by"}</span>
-      {!props.within && <span class="num">{Math.round(props.worst)}%</span>}
-    </span>
   );
 }
 

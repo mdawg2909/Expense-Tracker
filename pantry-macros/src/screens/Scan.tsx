@@ -1,17 +1,19 @@
 import { useEffect, useState } from "preact/hooks";
-import { describeQty } from "../../shared/receipt";
+import { describeQty, NOT_FOOD } from "../../shared/receipt";
+import type { InventoryItem } from "../../shared/types";
+import { forget, remember } from "../learned";
 import { getPhoto } from "../photos";
-import { addFiles, confirmReview, processQueue, removeJob, retry, serverHasAi, submitText } from "../scanFlow";
-import { update, useStore, type PhotoJob } from "../store";
-import { Sheet } from "../ui";
+import { acceptChecked, addFiles, dropChecked, processQueue, removeJob, retry, serverHasAi, submitText } from "../scanFlow";
+import { useStore, type PhotoJob } from "../store";
+import { Dock, Sheet } from "../ui";
+import { EditSheet } from "./Pantry";
 
 export function ScanScreen() {
   const s = useStore();
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
-  const review = s.review;
-  const keep = review?.items.filter((i) => i.keep).length ?? 0;
+  const [fixing, setFixing] = useState<InventoryItem | null>(null);
 
   const [ai, setAi] = useState(false);
   useEffect(() => {
@@ -23,48 +25,39 @@ export function ScanScreen() {
     const input = e.target as HTMLInputElement;
     if (input.files?.length) void addFiles(input.files);
     input.value = "";
+    setNotice(null);
   };
 
+  const notFood = (i: InventoryItem) => {
+    if (i.raw) {
+      const raw = i.raw;
+      remember(raw, NOT_FOOD);
+      dropChecked(i, "Marked as not food. It will be left out next time", () => forget(raw));
+    } else dropChecked(i, `Removed ${i.name}`);
+  };
+  const last = s.history[0];
+  const quiet = s.photos.length === 0 && s.check.length === 0;
+  const artifact = import.meta.env.MODE === "artifact";
+
   return (
-    <section class="screen" aria-labelledby="scan-h">
+    <section class="screen screen--dock" aria-labelledby="scan-h">
       <header class="screen__head">
         <h1 id="scan-h">Scan</h1>
       </header>
 
-      {import.meta.env.MODE === "artifact" ? (
-        // the artifact copy: no photo reader inside a Claude page; iPhone Live Text reads receipts into the box
-        <div class="capture">
-          <button class="btn btn--primary btn--wide capture__main" onClick={() => setTyping(true)}>
-            Paste or type your food
-          </button>
-          <ol class="note steps">
-            <li>Open the iPhone Camera app and point it at the receipt.</li>
-            <li>Tap the text button in the corner of the picture (lines in a bracket), then Copy All.</li>
-            <li>Come back here, tap the button above, then touch and hold the box and choose Paste.</li>
-          </ol>
-          <p class="note">A receipt photo you already took works the same way: open it in Photos, tap the text button, then Copy All. Or type what is in your fridge.</p>
-        </div>
-      ) : (
-        <div class="capture">
-        <label class="btn btn--primary btn--wide capture__main">
-          <input class="visually-hidden" type="file" accept="image/*" capture="environment" onChange={onFiles} />
-          Take a photo
-        </label>
-        <div class="capture__row">
-          <label class="btn btn--quiet">
-            <input class="visually-hidden" type="file" accept="image/*" multiple onChange={onFiles} />
-            Choose photos
-          </label>
-          <button class="btn btn--quiet" onClick={() => setTyping(true)}>
-            Type or paste
-          </button>
-        </div>
-        <p class="note">
-          {ai
-            ? "A receipt, a fridge shelf or ingredients on the counter. Several photos are fine; each is deleted once it is read."
-            : "Receipts are read on your phone: lay one flat and fill the frame. Each photo is deleted once it is read. For a fridge or loose food, tap Type or paste."}
+      {quiet && !notice && (
+        <p class="lead">
+          {artifact
+            ? "Copy the text of a receipt with Live Text in the Camera or Photos app, then paste it here. Or type what you have."
+            : ai
+              ? "Photograph a receipt, a fridge shelf or ingredients. Food goes straight into your pantry; anything unclear waits here."
+              : "Photograph a receipt. Food goes straight into your pantry; anything the reader is unsure of waits here for you."}
         </p>
-      </div>
+      )}
+      {notice && (
+        <p class="lead" role="status">
+          {notice}
+        </p>
       )}
 
       {s.photos.length > 0 && (
@@ -75,64 +68,59 @@ export function ScanScreen() {
         </ul>
       )}
 
-      {review && (
-        <div class="review">
-          <h2 class="list-head">
-            <span>Found</span>
-            <span class="list-head__count num">{review.items.length}</span>
+      {s.check.length > 0 && (
+        <section class="check" aria-labelledby="check-h">
+          <h2 class="list-head" id="check-h">
+            <span>Check</span>
+            <span class="list-head__count num">{s.check.length}</span>
           </h2>
-          {notice && <p class="note">{notice}</p>}
+          <p class="note">The reader was not sure of {s.check.length === 1 ? "this line" : "these lines"}. Nothing here is in your pantry yet.</p>
           <ul class="rows" role="list">
-            {review.items.map((i) => (
-              <li key={i.id} class={`row${i.uncertain ? " row--check" : ""}`}>
-                <label class="row__hit row__hit--check">
-                  <input
-                    type="checkbox"
-                    checked={i.keep}
-                    onChange={() => update((st) => ({ review: st.review && { ...st.review, items: st.review.items.map((x) => (x.id === i.id ? { ...x, keep: !x.keep } : x)) } }))}
-                  />
+            {s.check.map((i) => (
+              <li key={i.id} class="row row--check">
+                <div class="row__hit">
                   <span class="row__main">
-                    <span class="row__name">{i.name}</span>
-                    {i.uncertain && i.reason && <span class="row__reason">{i.reason}</span>}
+                    <span class="row__name">{i.foodId ? i.name : "Not recognised"}</span>
+                    {i.foodId && i.reason && <span class="row__reason">{i.reason}</span>}
                     {i.raw && <span class="row__raw">{i.raw.replace(/\s+/g, " ")}</span>}
                   </span>
-                  <span class="row__qty">{describeQty(i)}</span>
-                </label>
+                  {i.quantity != null && <span class="row__qty">{describeQty(i)}</span>}
+                </div>
+                <span class="row__actions">
+                  <button class="btn btn--small" onClick={() => setFixing(i)}>
+                    Fix
+                  </button>
+                  {i.foodId && (i.grams != null || i.quantity != null) && (
+                    <button class="btn btn--small" onClick={() => acceptChecked(i)}>
+                      Keep
+                    </button>
+                  )}
+                  <button class="btn btn--quiet btn--small" onClick={() => notFood(i)}>
+                    {i.raw ? "Not food" : "Remove"}
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
-          {review.dropped.length > 0 && (
-            <details class="sources">
-              <summary>Left out {review.dropped.length} lines that are not food</summary>
-              <ul role="list">
-                {review.dropped.map((d, n) => (
-                  <li key={n}>
-                    <span class="row__raw">{d.line.replace(/\s+/g, " ")}</span>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-          <div class="review__actions">
-            <button class="btn btn--quiet" onClick={() => update(() => ({ review: null }))}>
-              Discard
-            </button>
-            <button
-              class="btn btn--primary btn--grow"
-              disabled={keep === 0}
-              onClick={() => {
-                confirmReview();
-                location.hash = "recipes";
-              }}
-            >
-              Add {keep} and see recipes
-            </button>
-          </div>
-          <p class="fineprint">Flagged items go in too. Fix them any time in Pantry.</p>
-        </div>
+        </section>
       )}
 
-      {!review && s.photos.length === 0 && s.history.length > 0 && (
+      {last?.dropped && last.dropped.length > 0 && (
+        <details class="sources">
+          <summary>
+            Last scan left out {last.dropped.length} {last.dropped.length === 1 ? "line" : "lines"} that {last.dropped.length === 1 ? "is" : "are"} not food
+          </summary>
+          <ul role="list">
+            {last.dropped.map((d, n) => (
+              <li key={n}>
+                <span class="row__raw">{d.line.replace(/\s+/g, " ")}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {quiet && s.history.length > 0 && (
         <>
           <h2 class="list-head">
             <span>Earlier scans</span>
@@ -145,7 +133,7 @@ export function ScanScreen() {
                     <span class="row__name">
                       {h.count} {h.count === 1 ? "item" : "items"} from a {h.kind === "other" ? "photo" : h.kind}
                     </span>
-                    <span class="row__raw">{h.names.join(", ")}</span>
+                    <span class="row__sub">{h.names.join(", ")}</span>
                   </span>
                   <time class="row__qty" dateTime={new Date(h.at).toISOString()}>
                     {new Date(h.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
@@ -157,9 +145,33 @@ export function ScanScreen() {
         </>
       )}
 
+      <Dock>
+        {artifact ? (
+          <button class="btn btn--primary btn--wide" onClick={() => setTyping(true)}>
+            Paste or type your food
+          </button>
+        ) : (
+          <>
+            <label class="btn btn--primary btn--wide">
+              <input class="visually-hidden" type="file" accept="image/*" capture="environment" onChange={onFiles} />
+              Take a photo
+            </label>
+            <div class="dock__row">
+              <label class="btn btn--quiet">
+                <input class="visually-hidden" type="file" accept="image/*" multiple onChange={onFiles} />
+                Choose photos
+              </label>
+              <button class="btn btn--quiet" onClick={() => setTyping(true)}>
+                Type a list
+              </button>
+            </div>
+          </>
+        )}
+      </Dock>
+
       <Sheet
         open={typing}
-        title="Type, paste or scan text"
+        title="Type or paste a list"
         onClose={() => setTyping(false)}
         actions={
           <button
@@ -167,11 +179,16 @@ export function ScanScreen() {
             disabled={!text.trim()}
             onClick={async () => {
               setTyping(false);
-              setNotice(await submitText(text));
+              const r = await submitText(text);
               setText("");
+              setNotice(
+                r.added || r.check
+                  ? null
+                  : "Nothing in that list matched a food. Try one item per line, such as chicken breast 1kg.",
+              );
             }}
           >
-            Read the list
+            Add to pantry
           </button>
         }
       >
@@ -179,8 +196,17 @@ export function ScanScreen() {
           <span class="field__label">One item per line, or the text of a receipt</span>
           <textarea class="input input--area" rows={8} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} placeholder={"chicken breast 1kg\n6 eggs\nbasmati rice 1kg\nbroccoli"} data-autofocus />
         </label>
-        <p class="note">To read a receipt: in the Camera or Photos app, tap the text button on the picture, then Copy All, and paste it here. Or tap the box twice and choose Scan Text, if your iPhone offers it here.</p>
+        <p class="note">To paste a receipt, tap the text button on a photo of it in Camera or Photos, then Copy All.</p>
       </Sheet>
+
+      <EditSheet
+        item={fixing}
+        onClose={() => setFixing(null)}
+        onSave={(next) => acceptChecked(next)}
+        onRemove={() => fixing && notFood(fixing)}
+        removeLabel={fixing?.raw ? "Not food" : "Remove"}
+        saveLabel="Add to pantry"
+      />
     </section>
   );
 }
@@ -193,18 +219,26 @@ function Job(props: { job: PhotoJob }) {
     getPhoto(p.id).then((b) => b && setSrc((url = URL.createObjectURL(b))));
     return () => url && URL.revokeObjectURL(url);
   }, [p.id]);
+  const pct = Math.round((p.progress ?? 0) * 100);
   return (
     <li class={`job job--${p.status}`}>
       <div class="job__thumb">{src && <img src={src} alt="" width="56" height="56" />}</div>
-      <div class="job__body" aria-live="polite">
+      <div class="job__body">
         <span class="job__label">{p.label}</span>
-        {p.status === "reading" && <span class="job__state">{p.detail ?? "Reading…"}</span>}
+        {p.status === "reading" && (
+          <>
+            <span class="job__state">{p.detail ?? "Reading the receipt"}</span>
+            <span class="meter" role="progressbar" aria-label={`${p.label}: ${p.detail ?? "reading"}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+              <span class="meter__fill" style={{ transform: `scaleX(${(p.progress ?? 0).toFixed(3)})` }} />
+            </span>
+          </>
+        )}
         {p.status === "queued" && <span class="job__state">Waiting</span>}
         {p.error && (
-          <>
-            <span class="job__error">{p.error.message}</span>
+          <span class="job__error" role="alert">
+            <span>{p.error.message}</span>
             <span class="job__fix">{p.error.fix}</span>
-          </>
+          </span>
         )}
         {(p.status === "failed" || p.status === "blurry") && (
           <span class="job__actions">

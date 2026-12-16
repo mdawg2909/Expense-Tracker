@@ -1,0 +1,58 @@
+import type { InventoryItem } from "./types";
+
+/**
+ * Sure: matched to a food, has an amount, and nothing about it was flagged.
+ * Everything else waits on Scan for one tap. A soft photo sends it all there.
+ */
+export function splitConfident(items: InventoryItem[], opts: { soft?: boolean } = {}): { sure: InventoryItem[]; check: InventoryItem[] } {
+  const sure: InventoryItem[] = [];
+  const check: InventoryItem[] = [];
+  for (const i of items) {
+    const ok = !opts.soft && i.foodId != null && !i.uncertain && (i.grams != null || i.quantity != null);
+    (ok ? sure : check).push(i);
+  }
+  return { sure, check };
+}
+
+/** What one add did to the pantry, so it can be taken back. */
+export interface UndoRecord {
+  steps: { id: string; wasNew: boolean; quantity: number | null; grams: number | null }[];
+}
+
+const sum = (a: number | null, b: number | null) => (a != null && b != null ? a + b : a ?? b);
+
+/** Add items, merging into food you already have (same food, same unit). */
+export function addToPantry(inventory: InventoryItem[], items: InventoryItem[]): { inventory: InventoryItem[]; undo: UndoRecord } {
+  const out = inventory.map((i) => ({ ...i }));
+  const steps: UndoRecord["steps"] = [];
+  for (const it of items) {
+    const same = it.foodId ? out.find((o) => o.foodId === it.foodId && o.unit === it.unit) : undefined;
+    if (same) {
+      same.quantity = sum(same.quantity, it.quantity);
+      same.grams = sum(same.grams, it.grams);
+      steps.push({ id: same.id, wasNew: false, quantity: it.quantity, grams: it.grams });
+    } else {
+      out.push({ ...it });
+      steps.push({ id: it.id, wasNew: true, quantity: it.quantity, grams: it.grams });
+    }
+  }
+  return { inventory: out, undo: { steps } };
+}
+
+/**
+ * Take back one add. Items it created go, even if you edited them since;
+ * amounts it merged into older items come off again. Nothing else changes.
+ */
+export function applyUndo(inventory: InventoryItem[], undo: UndoRecord): InventoryItem[] {
+  const created = new Set(undo.steps.filter((s) => s.wasNew).map((s) => s.id));
+  let out = inventory.filter((i) => !created.has(i.id)).map((i) => ({ ...i }));
+  for (const s of undo.steps) {
+    if (s.wasNew) continue;
+    const it = out.find((i) => i.id === s.id);
+    if (!it) continue;
+    if (it.quantity != null && s.quantity != null) it.quantity -= s.quantity;
+    if (it.grams != null && s.grams != null) it.grams -= s.grams;
+    if ((it.quantity != null && it.quantity <= 0) || (it.grams != null && it.grams <= 0)) out = out.filter((i) => i !== it);
+  }
+  return out;
+}

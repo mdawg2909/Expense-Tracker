@@ -87,3 +87,23 @@ export function greyToRgba(g: Uint8ClampedArray): Uint8ClampedArray {
   }
   return out;
 }
+
+/**
+ * Focus measure: variance of the Laplacian of a grey image. The phone and
+ * the eval both call it on a copy about 400 px on the long edge.
+ */
+export function sharpness(g: Uint8ClampedArray, w: number, h: number): number {
+  let sum = 0, sq = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const v = g[i - w] + g[i + w] + g[i - 1] + g[i + 1] - 4 * g[i];
+      sum += v;
+      sq += v * v;
+      n++;
+    }
+  }
+  if (!n) return 0;
+  const mean = sum / n;
+  return sq / n - mean * mean;
+}

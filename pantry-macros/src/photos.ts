@@ -3,7 +3,7 @@
  * tab or a reload never loses them. They are deleted as soon as a read
  * succeeds or the user removes them: nothing is kept after analysis.
  */
-import { enhance, greyToRgba } from "../shared/enhance";
+import { enhance, greyToRgba, sharpness, toGrey } from "../shared/enhance";
 
 const DB = "pantry-macros-photos";
 const STORE = "pending";
@@ -26,8 +26,20 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   });
 }
 
-export const putPhoto = (id: string, blob: Blob) => tx("readwrite", (s) => s.put(blob, id));
-export const getPhoto = (id: string) => tx<Blob | undefined>("readonly", (s) => s.get(id));
+/**
+ * Stored as bytes plus type, not as a Blob: Safari's Private Browsing (and
+ * WebKit's ephemeral sessions) refuse Blobs in IndexedDB but take bytes.
+ */
+type Stored = { type: string; bytes: ArrayBuffer } | Blob;
+export const putPhoto = async (id: string, blob: Blob) => {
+  const bytes = await blob.arrayBuffer();
+  return tx("readwrite", (s) => s.put({ type: blob.type, bytes } satisfies Stored, id));
+};
+export const getPhoto = async (id: string): Promise<Blob | undefined> => {
+  const v = await tx<Stored | undefined>("readonly", (s) => s.get(id));
+  if (!v) return undefined;
+  return v instanceof Blob ? v : new Blob([v.bytes], { type: v.type }); // a Blob from an older version
+};
 export const deletePhoto = (id: string) => tx("readwrite", (s) => s.delete(id));
 
 /**
@@ -54,10 +66,7 @@ export async function prepare(file: Blob): Promise<{ blob: Blob; sharpness: numb
   return { blob, sharpness };
 }
 
-/**
- * Variance of the Laplacian on a 400 px grey copy: a standard focus measure.
- * Under ~60 is usually too soft to read receipt text.
- */
+/** Sharpness of the photo as taken, on a copy about 400 px on the long edge (shared/enhance.ts). */
 function laplacianVariance(src: CanvasRenderingContext2D, w: number, h: number): number {
   const s = Math.min(1, 400 / Math.max(w, h));
   const W = Math.max(3, Math.round(w * s));
@@ -67,26 +76,18 @@ function laplacianVariance(src: CanvasRenderingContext2D, w: number, h: number):
   c.height = H;
   const g = c.getContext("2d")!;
   g.drawImage(src.canvas, 0, 0, W, H);
-  const { data } = g.getImageData(0, 0, W, H);
-  const grey = new Float32Array(W * H);
-  for (let i = 0; i < W * H; i++) grey[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-  let sum = 0;
-  let sq = 0;
-  let n = 0;
-  for (let y = 1; y < H - 1; y++) {
-    for (let x = 1; x < W - 1; x++) {
-      const i = y * W + x;
-      const v = grey[i - W] + grey[i + W] + grey[i - 1] + grey[i + 1] - 4 * grey[i];
-      sum += v;
-      sq += v * v;
-      n++;
-    }
-  }
-  const mean = sum / n;
-  return sq / n - mean * mean;
+  return sharpness(toGrey(g.getImageData(0, 0, W, H).data, W, H), W, H);
 }
 
+/** Under this the photo is too blurred to read: say so and offer a retake. */
 export const BLUR_THRESHOLD = 60;
+/**
+ * Under this it reads, but less reliably: everything it finds waits to be
+ * checked instead of going straight in. On the training photos blurry ones
+ * scored 79 to 472 and every other condition 683 or more; among their sure
+ * items 20 of 153 were wrong against 6 of 259 for the rest.
+ */
+export const SOFT_THRESHOLD = 600;
 
 export async function toBase64(blob: Blob): Promise<string> {
   const buf = new Uint8Array(await blob.arrayBuffer());

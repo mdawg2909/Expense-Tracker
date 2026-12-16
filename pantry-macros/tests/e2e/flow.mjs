@@ -1,79 +1,132 @@
-// End-to-end check: fixture receipt -> inventory -> recipes, at both iPhone sizes, light and dark.
-// Usage: node tests/e2e/flow.mjs [baseUrl] [outDir]
+// End-to-end check: fixture receipt -> pantry -> recipes, at both iPhone sizes, light and dark,
+// at 100% and 200% text, with reduced motion; then undo, "not food" remembered, and the failure paths.
+// Usage: node tests/e2e/flow.mjs [baseUrl] [outDir] [--engine webkit|chromium] [--device "iPhone 15"] [--sizes 390x844,430x932]
 import { readFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
+import { layoutProblems } from "./layout.mjs";
 const require = createRequire(import.meta.url);
-let chromium;
-try { ({ chromium } = require("playwright")); } catch { ({ chromium } = await import(process.env.PLAYWRIGHT_PATH ?? "playwright")); }
+let pw;
+try { pw = require("playwright"); } catch { pw = await import(process.env.PLAYWRIGHT_PATH ?? "/opt/node22/lib/node_modules/playwright/index.mjs"); }
 
-const base = process.argv[2] ?? "http://localhost:5173";
-const out = process.argv[3] ?? "screens";
+const flag = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : d);
+const engine = flag("--engine", "chromium");
+const device = flag("--device", null);
+const sizes = flag("--sizes", "390x844,430x932").split(",").map((s) => s.split("x").map(Number));
+const flagValues = new Set([engine, device, flag("--sizes", null)]);
+const args = process.argv.slice(2).filter((a) => !a.startsWith("--") && !flagValues.has(a));
+const base = args[0] ?? "http://localhost:5173";
+const out = args[1] ?? "screens";
 mkdirSync(out, { recursive: true });
 const receipt = readFileSync(new URL("../../fixtures/uk-receipt.txt", import.meta.url), "utf8");
-const browser = await chromium.launch();
+const browser = await pw[engine].launch();
 const failures = [];
+const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}"));
+const ctxFor = (w, h, scheme, extra = {}) =>
+  browser.newContext({ ...(device ? pw.devices[device] : { deviceScaleFactor: 1 }), viewport: { width: w, height: h }, screen: { width: w, height: h }, colorScheme: scheme, hasTouch: true, ...(engine === "chromium" ? { isMobile: true } : {}), ...extra });
 
-for (const [w, h] of [[390, 844], [430, 932]]) {
+for (const [w, h] of sizes) {
   for (const scheme of ["light", "dark"]) {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: scheme, hasTouch: true, isMobile: true });
-    const page = await ctx.newPage();
-    page.on("pageerror", (e) => failures.push(`${w} ${scheme}: page error ${e.message}`));
-    await page.goto(base + "/");
-    const tag = `${w}-${scheme}`;
-    const overflow = async (where) => {
-      const o = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      if (o > 0) failures.push(`${tag} ${where}: horizontal overflow ${o}px`);
-      const small = await page.evaluate(() => [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select")].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).length);
-      if (small) failures.push(`${tag} ${where}: ${small} inputs under 16px (iOS zooms)`);
-    };
-    await page.screenshot({ path: `${out}/${tag}-1-scan-empty.png` });
-    await overflow("scan empty");
+    for (const text of [100, 200]) {
+      const ctx = await ctxFor(w, h, scheme, { reducedMotion: text === 200 ? "reduce" : "no-preference" });
+      const page = await ctx.newPage();
+      const tag = `${w}-${scheme}-${text}%`;
+      page.on("pageerror", (e) => failures.push(`${tag}: page error ${e.message}`));
+      if (text !== 100) await page.addInitScript((t) => document.addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = `${t}%`)), text);
+      await page.goto(base + "/");
+      const check = async (where) => {
+        for (const f of await layoutProblems(page)) failures.push(`${tag} ${where}: ${f}`);
+        const small = await page.evaluate(() => [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select")].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).length);
+        if (small) failures.push(`${tag} ${where}: ${small} inputs under 16px (iOS zooms)`);
+        if (text === 200) {
+          // reduced motion: nothing animates or transitions for longer than an instant
+          const moving = await page.evaluate(() => document.getAnimations().filter((a) => (a.effect?.getTiming().duration ?? 0) > 1).length);
+          if (moving) failures.push(`${tag} ${where}: ${moving} animations run under reduced motion`);
+        }
+      };
+      const shoot = (name) => text === 100 && page.screenshot({ path: `${out}/${tag}-${name}.png` });
+      await shoot("1-scan-empty");
+      await check("scan empty");
 
-    // Tap 1: type a list. Paste the receipt, read it.
-    await page.getByRole("button", { name: "Type or paste" }).click();
-    await page.locator("textarea").fill(receipt);
-    await overflow("type sheet");
-    await page.getByRole("button", { name: "Read the list" }).click();
-    await page.getByRole("heading", { name: /Found/ }).waitFor();
-    await page.screenshot({ path: `${out}/${tag}-2-review.png`, fullPage: true });
-    await overflow("review");
-    // Tap 2: add and see recipes.
-    await page.getByRole("button", { name: /^Add \d+ and see recipes/ }).click();
-    await page.getByRole("heading", { name: "Recipes" }).waitFor();
-    await page.screenshot({ path: `${out}/${tag}-3-recipes.png` });
-    await page.screenshot({ path: `${out}/${tag}-3-recipes-full.png`, fullPage: true });
-    await overflow("recipes");
-    const onTarget = Number(await page.locator(".list-head").first().locator(".list-head__count").textContent());
-    if (onTarget < 3) failures.push(`${tag}: only ${onTarget} recipes on target`);
+      // Tap 1: type a list. Paste the receipt; sure items go straight in and Recipes opens.
+      await page.getByRole("button", { name: "Type a list" }).click();
+      await page.locator("textarea").fill(receipt);
+      await check("type sheet");
+      await page.getByRole("button", { name: "Add to pantry" }).click();
+      await page.getByRole("heading", { name: "Recipes", level: 1 }).waitFor();
+      await page.locator(".undo").waitFor();
+      const st = await state(page);
+      if (st.inventory.length !== 18) failures.push(`${tag}: ${st.inventory.length} items went straight in, expected 18`);
+      if (st.check.length !== 1 || !/PRVNCL/.test(st.check[0].raw)) failures.push(`${tag}: the doubtful line did not wait on Scan`);
+      await shoot("2-recipes-added");
+      await check("recipes");
+      const onTarget = Number(await page.locator(".list-head").first().locator(".list-head__count").textContent());
+      if (onTarget < 3) failures.push(`${tag}: only ${onTarget} recipes on target`);
 
-    // Tap 3: open a recipe, step servings.
-    await page.locator(".label__hit").first().click();
-    await page.getByRole("dialog").waitFor();
-    await page.getByRole("button", { name: "More: Servings" }).click();
-    await page.screenshot({ path: `${out}/${tag}-4-recipe.png` });
-    await overflow("recipe sheet");
-    await page.getByRole("button", { name: "Start cooking" }).click();
-    await page.screenshot({ path: `${out}/${tag}-5-cook.png` });
-    await overflow("cook");
-    await page.getByRole("button", { name: "Leave cook mode" }).click();
-    await page.getByRole("button", { name: "Close" }).last().click();
+      // Tap 2: open a recipe, step servings, cook mode.
+      await page.locator(".label__hit").first().click();
+      await page.getByRole("dialog").waitFor();
+      await page.waitForTimeout(text === 200 ? 50 : 500);
+      await page.getByRole("button", { name: "More: Servings" }).click();
+      await shoot("3-recipe");
+      await check("recipe sheet");
+      await page.getByRole("button", { name: "Start cooking" }).click();
+      await shoot("4-cook");
+      await check("cook");
+      await page.getByRole("button", { name: "Leave cook mode" }).click();
+      await page.getByRole("button", { name: "Close" }).last().click();
 
-    // Targets sheet with a custom value that does not add up.
-    await page.locator(".readout--button").click();
-    await page.locator(".field", { hasText: "Protein" }).locator("input").fill("260");
-    await page.locator(".alert").waitFor();
-    await page.screenshot({ path: `${out}/${tag}-6-targets.png` });
-    await overflow("targets");
-    await page.getByRole("button", { name: "Done" }).click();
+      // Targets sheet with a custom value that does not add up.
+      await page.locator(".readout--button").click();
+      await page.locator(".field", { hasText: "Protein" }).locator("input").fill("260");
+      await page.locator(".alert").waitFor();
+      await shoot("5-targets");
+      await check("targets");
+      await page.getByRole("button", { name: "Done" }).click();
 
-    await page.goto(base + "/#pantry");
-    await page.screenshot({ path: `${out}/${tag}-7-pantry.png`, fullPage: true });
-    await overflow("pantry");
-    await page.goto(base + "/#shop");
-    await overflow("shop");
-    await ctx.close();
+      await page.goto(base + "/#scan");
+      await page.getByRole("heading", { name: "Check" }).waitFor();
+      await shoot("6-scan-check");
+      await check("scan with a line to check");
+      await page.goto(base + "/#pantry");
+      await shoot("7-pantry");
+      await check("pantry");
+      await page.goto(base + "/#shop");
+      await check("shop");
+      await ctx.close();
+    }
   }
 }
+
+// Undo and "not food": changes happen at once and can be taken back; a correction sticks.
+{
+  const ctx = await ctxFor(390, 844, "light");
+  const page = await ctx.newPage();
+  await page.goto(base + "/#scan");
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill(receipt);
+  await page.getByRole("button", { name: "Add to pantry" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  const after = await state(page);
+  if (after.inventory.length !== 0) failures.push(`undo left ${after.inventory.length} items in the pantry`);
+  await page.goto(base + "/#scan");
+  await page.getByRole("button", { name: "Not food" }).click();
+  if ((await state(page)).check.length !== 0) failures.push("not food did not take the line off the Check card");
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill(receipt);
+  await page.getByRole("button", { name: "Add to pantry" }).click();
+  await page.locator(".undo").waitFor();
+  const again = await state(page);
+  if (again.check.length !== 0) failures.push("a line marked not food came back to be checked");
+  if (again.inventory.length !== 18) failures.push(`the second scan added ${again.inventory.length} items, expected 18`);
+  // removing from the pantry is undone the same way
+  await page.goto(base + "/#pantry");
+  await page.getByRole("button", { name: /^Chicken breast/ }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  if (!(await state(page)).inventory.some((i) => i.foodId === "chicken-breast")) failures.push("undo did not bring back a removed item");
+  await ctx.close();
+}
+
 // Failure path: a blurry photo and an unreachable reader keep photos and edits, and say how to fix it.
 {
   const make = async (blur) => {
@@ -94,20 +147,26 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
     return buf;
   })();
 
-  // Free path: a receipt photo is read on the phone, no AI anywhere
+  // Free path: a receipt photo is read on the phone, no AI anywhere; progress is shown while it reads
   {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const ctx = await ctxFor(390, 844, "light");
     const page = await ctx.newPage();
     await page.route("**/api/pantry", (route) => (route.request().postDataJSON().image ? route.abort() : route.continue()));
     await page.goto(base + "/#scan");
     await page.locator("input[type=file][multiple]").setInputFiles({ name: "receipt.jpg", mimeType: "image/jpeg", buffer: sharp });
-    await page.getByRole("button", { name: /Add \d+ and see recipes/ }).waitFor({ timeout: 120_000 });
-    const found = await page.locator(".review").innerText().catch(() => page.locator("body").innerText());
-    for (const food of ["Chicken breast", "Basmati rice", "Broccoli", "Bananas"]) if (!found.includes(food)) failures.push(`receipt photo read on the phone is missing ${food}`);
+    const seen = new Set();
+    for (let i = 0; i < 400 && !(await state(page)).inventory?.length; i++) {
+      const v = await page.locator("[role=progressbar]").getAttribute("aria-valuenow", { timeout: 50 }).catch(() => null);
+      if (v != null) seen.add(Number(v));
+      await page.waitForTimeout(25);
+    }
+    if (![...seen].some((v) => v > 0 && v < 100)) failures.push(`no progress shown while reading (saw ${[...seen].join(", ") || "nothing"})`);
+    const inv = (await state(page)).inventory ?? [];
+    for (const food of ["chicken-breast", "basmati-rice", "broccoli", "bananas"]) if (!inv.some((i) => i.foodId === food)) failures.push(`receipt photo read on the phone is missing ${food}`);
     if ((await page.locator(".job").count()) !== 0) failures.push("a read photo was kept");
     await ctx.close();
   }
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const ctx = await ctxFor(390, 844, "light");
   const page = await ctx.newPage();
   // a server with an AI that is failing: photos the phone cannot read as text go to it
   await page.route("**/api/pantry", (route) => {
@@ -117,7 +176,7 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
     return route.continue();
   });
   await page.goto(base + "/#pantry");
-  await page.getByRole("button", { name: "Add item" }).click();
+  await page.getByRole("button", { name: "Add an item" }).click();
   await page.locator(".sheet input.input").first().fill("chicken thighs");
   await page.locator(".sheet input[type=number]").fill("600");
   await page.getByRole("button", { name: "Save" }).click();
@@ -126,7 +185,7 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
     { name: "fridge.jpg", mimeType: "image/jpeg", buffer: fridge },
     { name: "blurry.jpg", mimeType: "image/jpeg", buffer: blurry },
   ]);
-  await page.locator(".job--failed").waitFor();
+  await page.locator(".job--failed").waitFor({ timeout: 120_000 });
   await page.locator(".job--blurry").waitFor();
   await page.screenshot({ path: `${out}/390-light-8-photo-errors.png` });
   const text = await page.locator(".jobs").innerText();
@@ -143,7 +202,7 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
 
 await browser.close();
 if (failures.length) {
-  console.error(failures.join("\n"));
+  console.error([...new Set(failures)].join("\n"));
   process.exit(1);
 }
-console.log("e2e ok: receipt photo read on the phone without AI; photo failures keep photos and edits; no overflow, inputs >= 16px, >= 3 recipes on target at 390x844 and 430x932, light and dark");
+console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, light and dark, 100% and 200% text, reduced motion`);

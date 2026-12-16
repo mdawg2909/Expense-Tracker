@@ -38,3 +38,20 @@ describe("photo clean-up before reading", () => {
     expect(out.length).toBe(w * h);
   });
 });
+
+describe("sharpness", () => {
+  it("is zero on a flat image and high on fine detail", async () => {
+    const { sharpness } = await import("../shared/enhance");
+    const w = 50, h = 50;
+    expect(sharpness(new Uint8ClampedArray(w * h).fill(120), w, h)).toBe(0);
+    const checker = new Uint8ClampedArray(w * h).map((_, i) => (((i % w) + Math.floor(i / w)) % 2 ? 255 : 0));
+    expect(sharpness(checker, w, h)).toBeGreaterThan(1000);
+  });
+  it("drops when the same detail is blurred", async () => {
+    const { sharpness, unsharp } = await import("../shared/enhance");
+    const w = 60, h = 60;
+    const stripes = new Uint8ClampedArray(w * h).map((_, i) => ((i % w) % 6 < 3 ? 30 : 220));
+    const soft = unsharp(stripes, w, h, 2, -0.9); // a negative amount blurs
+    expect(sharpness(soft, w, h)).toBeLessThan(sharpness(stripes, w, h) / 2);
+  });
+});

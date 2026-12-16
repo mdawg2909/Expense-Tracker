@@ -52,6 +52,23 @@ async function photoLayer() {
   const ms = read.map((x) => x.ms).sort((a, b) => a - b);
   const prep = read.map((x) => x.prepMs).sort((a, b) => a - b);
   console.log(`OCR time per photo: median ${ms[Math.floor(ms.length / 2)]} ms, slowest ${ms[ms.length - 1]} ms; clean-up median ${prep[Math.floor(prep.length / 2)]} ms`);
+  // what would go straight into the pantry, and how much of that is wrong
+  const { splitConfident } = await import("../shared/pantry");
+  const auto = shots.map((s, i) => {
+    const items = parseLines(read[i].text, "receipt").items;
+    const { sure, check } = splitConfident(items);
+    const sc = scoreItems(sure, byId.get(s.id)!.truth);
+    return { variant: s.variant, sure: sure.length, check: check.length, wrong: sc.fp + (sc.tp - sc.amountRight), sharpness: read[i].sharpness, confidence: read[i].confidence };
+  });
+  console.log("\nStraight into the pantry (sure items), by condition:");
+  for (const v of [...new Set(auto.map((x) => x.variant))]) {
+    const a = auto.filter((x) => x.variant === v);
+    const t = (k: "sure" | "check" | "wrong") => a.reduce((n, x) => n + x[k], 0);
+    const sh = a.map((x) => Math.round(x.sharpness)).sort((p, q) => p - q);
+    const cf = a.map((x) => Math.round(x.confidence)).sort((p, q) => p - q);
+    console.log(`  ${v.padEnd(10)} sure ${t("sure")}, wrong among them ${t("wrong")}, held to check ${t("check")}; sharpness ${sh[0]} to ${sh[sh.length - 1]}; confidence ${cf[0]} to ${cf[cf.length - 1]}`);
+  }
+  report.autoAdd = auto;
   report.photo = { lineAccuracy: all.lineAccuracy, precision: all.precision, recall: all.recall, lines: all.lines, medianMs: ms[Math.floor(ms.length / 2)], mistakes: all.mistakes };
 }
 

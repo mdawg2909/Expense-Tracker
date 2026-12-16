@@ -1,6 +1,6 @@
 import type { FunctionComponent } from "preact";
 import { useStore, useTab, type Tab } from "./store";
-import { Icon } from "./ui";
+import { Icon, UndoBar } from "./ui";
 import { RecipesScreen } from "./screens/Recipes";
 import { PantryScreen } from "./screens/Pantry";
 import { ScanScreen } from "./screens/Scan";
@@ -20,7 +20,7 @@ export function App() {
   const Screen = TABS.find((t) => t.id === tab)!.screen;
   const badge: Partial<Record<Tab, number>> = {
     pantry: s.inventory.filter((i) => i.uncertain).length,
-    scan: s.photos.filter((p) => p.status === "failed" || p.status === "blurry").length + (s.review ? 1 : 0),
+    scan: s.photos.filter((p) => p.status === "failed" || p.status === "blurry").length + s.check.length,
     shop: s.shopping.filter((i) => !i.done).length,
   };
   return (
@@ -28,6 +28,7 @@ export function App() {
       <main class="shell__main" id="main">
         <Screen />
       </main>
+      <UndoBar />
       <nav class="tabbar" aria-label="Sections">
         {TABS.map((t) => (
           <a key={t.id} class="tabbar__item" href={`#${t.id}`} aria-current={tab === t.id ? "page" : undefined}>

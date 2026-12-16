@@ -7,6 +7,7 @@
  * Usage: PLAYWRIGHT_BROWSERS_PATH=... node eval/measure-ui.mjs [baseUrl] [outDir] [--engine webkit|chromium]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { layoutProblems } from "../tests/e2e/layout.mjs";
 import { createRequire } from "node:module";
 import { renderText } from "./receipts/render.mjs";
 
@@ -57,15 +58,17 @@ const context = (w, h, scheme) =>
   const t0 = Date.now();
   await page.locator("input[type=file][capture]").setInputFiles(photo);
   // The pantry is confirmed when food is in it: either straight away, or after a review step.
-  const added = page.locator("[data-added-count]");
   const review = page.getByRole("button", { name: /^Add \d+ and see recipes/ });
-  await Promise.race([added.waitFor({ timeout: 180_000 }), review.waitFor({ timeout: 180_000 })]);
+  const scans = () => page.evaluate(() => JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}").history?.length ?? 0);
+  const inPantry = page.waitForFunction(() => JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}").inventory?.length > 0, null, { timeout: 180_000 });
+  await Promise.race([inPantry, review.waitFor({ timeout: 180_000 })]);
   if (await review.isVisible().catch(() => false)) await tap(review);
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}").inventory?.length > 0, null, { timeout: 30_000 });
+  await inPantry;
   result.t1.coldSeconds = (Date.now() - t0) / 1000;
-  const inv = await page.evaluate(() => JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}").inventory ?? []);
-  result.t1.itemsAdded = inv.length;
-  result.t1.flagged = inv.filter((i) => i.uncertain).length;
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}"));
+  result.t1.itemsAdded = (st.inventory ?? []).length;
+  result.t1.flagged = (st.inventory ?? []).filter((i) => i.uncertain).length + (st.check ?? []).length;
+  await page.screenshot({ path: `${out}/t1-after-photo.png` });
   // Recipes, then choose one.
   if (!(await page.getByRole("heading", { name: "Recipes", level: 1 }).isVisible().catch(() => false))) await tap(page.getByRole("link", { name: /Recipes/ }));
   await page.getByRole("heading", { name: "Recipes", level: 1 }).waitFor();
@@ -76,9 +79,13 @@ const context = (w, h, scheme) =>
 
   // A second photo, reader already warm.
   await page.goto(base + "/#scan");
+  const before = await scans();
   const t1 = Date.now();
   await page.locator("input[type=file][capture]").setInputFiles(photo);
-  await Promise.race([added.waitFor({ timeout: 120_000 }), review.waitFor({ timeout: 120_000 })]).catch(() => {});
+  await Promise.race([
+    page.waitForFunction((n) => (JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}").history?.length ?? 0) > n, before, { timeout: 120_000 }),
+    review.waitFor({ timeout: 120_000 }),
+  ]).catch(() => {});
   result.t1.warmSeconds = (Date.now() - t1) / 1000;
   await ctx.close();
 }
@@ -86,31 +93,7 @@ const context = (w, h, scheme) =>
 // ---------------------------------------------------------------- T5
 async function check(page, tag, where) {
   result.t5.checks++;
-  // overflow-x: clip on html and body keeps scrollWidth honest-looking, so measure the boxes themselves
-  const layout = await page.evaluate(() => {
-    const W = document.documentElement.clientWidth;
-    const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 1 && r.height > 1 && cs.visibility !== "hidden" && !el.closest(".visually-hidden, [inert], [hidden]"); };
-    const scroller = (el) => { for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === "auto" || o === "scroll") return true; } return false; };
-    const layer = (el) => { for (let p = el; p; p = p.parentElement) { const pos = getComputedStyle(p).position; if (pos === "fixed" || pos === "sticky") return p; } return null; };
-    const name = (el) => el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : "");
-    const out = [];
-    for (const el of document.querySelectorAll("body *")) {
-      if (!shown(el) || scroller(el)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.right > W + 1 || r.left < -1) out.push(`off screen: ${name(el)} (${Math.round(r.left)} to ${Math.round(r.right)} of ${W})`);
-    }
-    // text drawn over other text, compared within the same layer
-    const texts = [...document.querySelectorAll("body *")].filter((el) => shown(el) && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
-    const boxes = texts.map((el) => { const rg = document.createRange(); rg.selectNodeContents(el); return { el, r: rg.getBoundingClientRect(), layer: layer(el) }; });
-    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i], b = boxes[j];
-      if (a.layer !== b.layer || a.el.contains(b.el) || b.el.contains(a.el)) continue;
-      const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-      const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-      if (x > 2 && y > 0.4 * Math.min(a.r.height, b.r.height)) out.push(`text over text: ${name(a.el)} "${a.el.textContent.trim().slice(0, 20)}" and ${name(b.el)} "${b.el.textContent.trim().slice(0, 20)}"`);
-    }
-    return [...new Set(out)].slice(0, 8);
-  });
+  const layout = await layoutProblems(page);
   for (const f of layout) result.t5.failures.push(`${tag} ${where}: ${f}`);
   const small = await page.evaluate(() =>
     [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select")].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).length,
@@ -139,15 +122,23 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
       const shot = (name) => (text === 100 ? page.screenshot({ path: `${out}/${w}-${scheme}-${name}.png` }) : text === 200 && scheme === "light" ? page.screenshot({ path: `${out}/${w}-text200-${name}.png` }) : null);
       await shot("1-scan");
       // the typed route fills the pantry quickly for the remaining screens
-      await page.getByRole("button", { name: /Type or paste|Paste or type/ }).click();
+      await page.getByRole("button", { name: /Type or paste|Paste or type|Type a list/ }).click();
+      console.error(`pass ${tag}`);
       await page.locator("textarea").fill(receiptText);
       await check(page, tag, "type sheet");
-      await page.getByRole("button", { name: /Read the list|Add/ }).last().click();
+      if ((await page.locator("textarea").inputValue()).length < 100) console.error(`${tag}: the list was cleared while the sheet was checked`);
+      await page.getByRole("dialog").getByRole("button", { name: /Read the list|Add to pantry|^Add$/ }).first().click();
       await page.waitForFunction(() => JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}").inventory?.length > 0 || document.querySelector(".review"), null, { timeout: 30_000 });
       if (await page.locator(".review").isVisible().catch(() => false)) {
         await check(page, tag, "review");
         await shot("2-review");
         await page.getByRole("button", { name: /^Add \d+ and see recipes/ }).click();
+      } else {
+        // the new flow: food is in, doubtful lines wait on Scan with an undo offered
+        await page.goto(base + "/#scan");
+        await page.waitForTimeout(200);
+        await check(page, tag, "scan after a list");
+        await shot("2-check");
       }
       await page.goto(base + "/#recipes");
       await page.getByRole("heading", { name: "Recipes", level: 1 }).waitFor();
