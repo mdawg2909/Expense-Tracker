@@ -4,6 +4,7 @@ import { finishRecipe, rank, suggestRecipes, type DraftIngredient } from "../sha
 import { PantryRequest, RecipeIdeas, RecipeIdeasJsonSchema, ScanOutput, ScanOutputJsonSchema, RecipesRequest, type ApiError } from "../shared/schemas";
 import type { InventoryItem, Recipe } from "../shared/types";
 import { LlmInvalidError, type JsonModel } from "./llm";
+import { LocalAiError } from "./local";
 import { lookupNutrition } from "./nutrition";
 import type { z } from "zod";
 
@@ -55,7 +56,7 @@ async function scan(req: Extract<z.infer<typeof PantryRequest>, { action: "scan"
     await attachNutrition(items, deps);
     return { status: 200, body: { items, dropped, kind: "list", via: "parser" } };
   }
-  if (!deps.model) return fail(503, "not_configured", "Photo reading is not set up on this server.", "Type or paste your list instead. To read photos, the server needs ANTHROPIC_API_KEY.");
+  if (!deps.model) return fail(503, "not_configured", "Photo reading is not set up on this server.", "Type or paste your list instead. To read photos, set AI_PROVIDER to local (Ollama or LM Studio) or anthropic.");
 
   let out: ScanOutput;
   try {
@@ -225,6 +226,7 @@ async function recipes(req: RecipesReq, deps: Deps): Promise<Result> {
 
 function modelFailure(e: unknown, keep: string): Result {
   if (e instanceof LlmInvalidError) return fail(502, "llm_invalid", "The reader returned something unusable twice.", `${keep} Retry once more, or type the items.`.trim());
+  if (e instanceof LocalAiError) return fail(503, "llm_unavailable", e.message, e.fix);
   const status = (e as { status?: number }).status;
   if (status === 401 || status === 403) return fail(503, "not_configured", "The server's AI key was refused.", "Whoever runs this server needs to check ANTHROPIC_API_KEY.");
   if (status === 429 || status === 529) return fail(503, "llm_unavailable", "The photo reader is busy.", `${keep} Wait a minute, then retry.`.trim());

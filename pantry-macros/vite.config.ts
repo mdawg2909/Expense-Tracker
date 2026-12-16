@@ -17,9 +17,8 @@ function devApi(): Plugin {
           /* handled as a bad request */
         }
         const { handle } = await server.ssrLoadModule("/server/handler.ts");
-        const { claudeModel } = await server.ssrLoadModule("/server/llm.ts");
-        const key = env.ANTHROPIC_API_KEY;
-        const result = await handle(body, { model: key ? claudeModel({ apiKey: key, model: env.ANTHROPIC_MODEL || undefined }) : null, fdcKey: env.FDC_API_KEY });
+        const { modelFromEnv } = await server.ssrLoadModule("/server/models.ts");
+        const result = await handle(body, { model: modelFromEnv(env), fdcKey: env.FDC_API_KEY });
         res.statusCode = result.status;
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(result.body));

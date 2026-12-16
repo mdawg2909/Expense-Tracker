@@ -2,46 +2,59 @@
 
 ## Setup
 
-Needs Node 20 or later.
+Needs Node 20 or later, and a free AI on your computer to read photos. [Ollama](https://ollama.com) is the simplest; LM Studio works too.
 
-```sh
-cd pantry-macros
-npm install
-cp .env.example .env    # then fill in the keys below
-npm run dev             # http://localhost:5173, the API is served at /api/pantry
-```
+1. Install Ollama and pull a vision model (about 6 GB; a smaller option is `gemma3:4b`):
 
-To try it on your iPhone during development, open `http://<your computer's LAN IP>:5173` in Safari on the same Wi-Fi. The camera opens over plain HTTP from a file input, but the screen wake lock in cook mode needs HTTPS, so test that on a deployed URL.
+   ```sh
+   ollama pull qwen2.5vl:7b
+   ```
+
+2. Install and run the app on the same computer:
+
+   ```sh
+   cd pantry-macros
+   npm install
+   cp .env.example .env
+   npm start
+   ```
+
+   It prints two addresses: one for this computer and one for your phone on the same Wi-Fi. If the phone cannot connect, allow Node through the computer's firewall.
+
+For development with live reload, use `npm run dev` instead of `npm start`.
+
+Without any AI running, typed or pasted lists and the built-in recipes still work. Photo uploads stay on the phone and say "Start Ollama or LM Studio, then retry".
 
 Checks:
 
 ```sh
-npm test                                   # receipt parsing, recipe fitting, schema validation and retry
+npm test                                        # parsing, recipe fitting, schemas, retry, local AI errors
 npm run typecheck
-node tests/e2e/flow.mjs http://localhost:5173   # needs `npm run dev` running and Playwright installed
+node tests/e2e/flow.mjs http://localhost:5173   # with `npm run dev` running; needs Playwright
 ```
 
 ## Environment variables
 
-Set these in `.env` locally and in the Vercel project settings for deploys. They are read only by the serverless function in `api/pantry.ts`; none reach the browser.
+Put these in `pantry-macros/.env`. Only the server reads them; nothing reaches the phone.
 
-| Variable | Required | What it does |
+| Variable | Default | What it does |
 | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | For photos | Reads receipt and food photos, and powers "Suggest more ideas". Without it, typed or pasted lists and the built-in recipes still work, and photo uploads say so. |
-| `ANTHROPIC_MODEL` | No | Model ID. Defaults to `claude-opus-5-5`. |
-| `FDC_API_KEY` | No | USDA FoodData Central key for live nutrition lookups. Without it the app uses its bundled USDA values, and Open Food Facts for anything not in them. |
+| `AI_PROVIDER` | `local` | `local` uses the AI on your computer. `anthropic` uses Claude. `none` turns photo reading off. |
+| `LOCAL_AI_URL` | `http://localhost:11434/v1` | Where your local AI listens. LM Studio's server is `http://localhost:1234/v1`. |
+| `LOCAL_AI_MODEL` | `qwen2.5vl:7b` | The vision model to use. It must be able to see images. |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | none | Only for `AI_PROVIDER=anthropic`. |
+| `FDC_API_KEY` | none | Optional USDA FoodData Central key for live nutrition lookups. Without it the app uses its bundled USDA values and Open Food Facts. |
 
 ## Deploy
 
-The app is a static Vite build plus one Vercel serverless function (`api/pantry.ts`).
+With the local AI, the computer running Ollama is the server: keep `npm start` running there and open the printed phone address. A cloud host such as Vercel cannot reach the AI on your computer.
 
-1. Push the repository to GitHub.
-2. In Vercel, import the repository and set **Root Directory** to `pantry-macros`. The framework preset is Vite; `vercel.json` sets the build command, output folder and a 60-second function limit.
-3. Add the environment variables above under Settings → Environment Variables.
-4. Deploy. With the Vercel CLI instead: `cd pantry-macros && npx vercel --prod`.
+To host it online instead, deploy to Vercel with `AI_PROVIDER=anthropic` (or `none`): import the repository, set **Root Directory** to `pantry-macros`, and add the variables under Settings → Environment Variables. `vercel.json` sets the rest.
 
 ## Add to Home Screen
 
-1. Open the deployed URL in Safari on your iPhone.
+1. On your iPhone, open the phone address that `npm start` printed (or your deployed URL) in Safari.
 2. Tap the Share button, then **Add to Home Screen**, then **Add**.
-3. Open Pantry Macros from the Home Screen icon. It runs full screen, keeps your pantry, saved recipes and lists on the phone, and opens without a connection.
+3. Open Pantry Macros from the Home Screen icon. Your pantry, saved recipes and lists stay on the phone.
+
+Over plain `http://` on your Wi-Fi, iOS does not allow two things: keeping the screen awake in cook mode (the app tells you to turn off Auto-Lock instead) and opening without a connection. Both work from an `https://` address.

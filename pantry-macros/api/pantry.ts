@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { handle } from "../server/handler";
-import { claudeModel } from "../server/llm";
+import { modelFromEnv } from "../server/models";
 
 // The one serverless endpoint. Keys live in the environment, never the client.
 export default async function pantry(req: VercelRequest, res: VercelResponse) {
@@ -10,7 +10,7 @@ export default async function pantry(req: VercelRequest, res: VercelResponse) {
     return;
   }
   const result = await handle(req.body, {
-    model: process.env.ANTHROPIC_API_KEY ? claudeModel({ apiKey: process.env.ANTHROPIC_API_KEY, model: process.env.ANTHROPIC_MODEL }) : null,
+    model: modelFromEnv(process.env),
     fdcKey: process.env.FDC_API_KEY,
   });
   res.status(result.status).json(result.body);

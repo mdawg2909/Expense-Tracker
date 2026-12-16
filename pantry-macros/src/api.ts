@@ -40,7 +40,7 @@ export interface ScanResponse {
   via: string;
 }
 
-export const scanPhoto = (data: string) => post<ScanResponse>({ action: "scan", image: { data, mediaType: "image/jpeg" } });
+export const scanPhoto = (data: string) => post<ScanResponse>({ action: "scan", image: { data, mediaType: "image/jpeg" } }, 180_000);
 export const scanText = (text: string) => post<ScanResponse>({ action: "scan", text }, 20_000);
 
 export const moreRecipes = (args: {
@@ -50,11 +50,14 @@ export const moreRecipes = (args: {
   tolerance: number;
   allowExtras: boolean;
 }) =>
-  post<{ recipes: Recipe[]; via: string; warning?: string }>({
+  post<{ recipes: Recipe[]; via: string; warning?: string }>(
+    {
     action: "recipes",
     inventory: args.inventory.map((i) => ({ foodId: i.foodId, name: i.name, grams: i.grams, ...(i.per100g ? { per100g: i.per100g } : {}) })),
     staples: args.staples,
     target: args.target,
     tolerance: args.tolerance,
     allowExtras: args.allowExtras,
-  });
+    },
+    180_000,
+  );
