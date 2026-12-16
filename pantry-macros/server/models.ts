@@ -10,7 +10,7 @@ type Env = Record<string, string | undefined>;
  * AI_PROVIDER=anthropic and a key are both set.
  */
 export function modelFromEnv(env: Env): JsonModel | null {
-  const provider = (env.AI_PROVIDER || "local").toLowerCase();
+  const provider = (env.AI_PROVIDER || "none").toLowerCase();
   if (provider === "none") return null;
   if (provider === "anthropic") return env.ANTHROPIC_API_KEY ? claudeModel({ apiKey: env.ANTHROPIC_API_KEY, model: env.ANTHROPIC_MODEL || undefined }) : null;
   const url = env.LOCAL_AI_URL && env.LOCAL_AI_URL !== "auto" ? env.LOCAL_AI_URL : null;

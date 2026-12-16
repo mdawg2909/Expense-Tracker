@@ -19,7 +19,9 @@ export const RecipesRequest = z.object({
   allowExtras: z.boolean(),
 });
 
-export const PantryRequest = z.union([ScanRequest, RecipesRequest]);
+export const StatusRequest = z.object({ action: z.literal("status") });
+
+export const PantryRequest = z.union([ScanRequest, RecipesRequest, StatusRequest]);
 
 /* ---------- What the vision model must return ---------- */
 

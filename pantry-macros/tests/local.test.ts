@@ -46,8 +46,9 @@ describe("AI on your own computer (OpenAI-compatible: Ollama, LM Studio)", () =>
     expect(res.body).toMatchObject({ error: { fix: "On the computer, run: ollama pull qwen2.5vl:7b" } });
   });
 
-  it("defaults to the local AI; Anthropic only when asked", () => {
-    expect(modelFromEnv({})).not.toBeNull();
+  it("defaults to no AI; local or Anthropic only when asked", () => {
+    expect(modelFromEnv({})).toBeNull(); // free by default: no AI
+    expect(modelFromEnv({ AI_PROVIDER: "local" })).not.toBeNull();
     expect(modelFromEnv({ AI_PROVIDER: "anthropic" })).toBeNull(); // no key, no Claude
     expect(modelFromEnv({ AI_PROVIDER: "none" })).toBeNull();
   });

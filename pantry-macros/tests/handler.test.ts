@@ -80,7 +80,7 @@ describe("photo problems", () => {
 
   it("without a key, photos are refused with the typed-list fallback", async () => {
     const res = await handle({ action: "scan", image }, { model: null });
-    expect(res.body).toMatchObject({ error: { code: "not_configured", fix: expect.stringMatching(/Scan Text/) } });
+    expect(res.body).toMatchObject({ error: { code: "not_configured", fix: expect.stringMatching(/Type or paste/) } });
   });
 
   it("rejects malformed requests", async () => {
@@ -117,5 +117,11 @@ describe("recipes endpoint", () => {
     expect(body.via).toBe("local");
     expect(body.recipes.length).toBeGreaterThan(0);
     expect(body.warning).toBeTruthy();
+  });
+});
+
+describe("status", () => {
+  it("tells the phone whether this server has an AI", async () => {
+    expect((await handle({ action: "status" }, { model: null })).body).toEqual({ ai: false });
   });
 });

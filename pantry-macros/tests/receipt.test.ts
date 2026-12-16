@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseLines } from "../shared/receipt";
+import { parseLines, fixOcrSize } from "../shared/receipt";
 
 const fixture = readFileSync(new URL("../fixtures/uk-receipt.txt", import.meta.url), "utf8");
 
@@ -46,5 +46,42 @@ describe("typed lists", () => {
   it("reads counts, sizes and commas", () => {
     const { items } = parseLines("chicken thighs 600g, 6 eggs\n2 x chopped tomatoes 400g\nrice", "typed");
     expect(items.map((i) => [i.foodId, i.grams])).toEqual([["chicken-thigh", 600], ["eggs", 300], ["chopped-tomatoes", 800], ["basmati-rice", null]]);
+  });
+});
+
+describe("text read from a photo on the phone", () => {
+  // lines as Tesseract actually read a tilted, soft receipt photo
+  const ocr = `GREENWAY SUPERSTORE
+Tel 0161 000 6000
+CHIN BRST FLTS 1XG              £6.50
+LEAN BF MNCE 5% 5006            £3.80
+TNA CHNKS SPRG WTR 4X1456G      £3.75
+SPNCH 2406                      £1.25
+CHPD TOMS 4066
+2060.45                       £0.90
+BANANAS LOOSE
+0.860 kg @ £0.80/kg           £0.69
+TOTAL                          £13.89`;
+  const { items } = parseLines(ocr, "receipt");
+  const by = (n: string) => items.find((i) => i.name === n)!;
+
+  it("undoes the usual misreads: G as 6, KG as XG, a one-letter slip, @ as 0", () => {
+    expect(by("Lean beef mince 5%").grams).toBe(500);
+    expect(by("Spinach").grams).toBe(240);
+    expect(by("Chicken breast")).toMatchObject({ grams: 1000, uncertain: true }); // CHIN → CHKN is a guess, so check it
+    expect(by("Chopped tomatoes").grams).toBe(812); // 2 × 406
+    expect(by("Bananas").grams).toBe(860);
+    expect(items).toHaveLength(6);
+  });
+
+  it("flags amounts that look wrong instead of trusting them", () => {
+    expect(by("Chopped tomatoes")).toMatchObject({ uncertain: true, reason: expect.stringMatching(/hard to read/) });
+    expect(by("Tuna in spring water")).toMatchObject({ uncertain: true, reason: expect.stringMatching(/a lot/) });
+    expect(by("Lean beef mince 5%").uncertain).toBe(false);
+  });
+
+  it("leaves typed lists and clean receipts alone", () => {
+    expect(fixOcrSize("CHKN BRST 1KG")).toEqual({ text: "CHKN BRST 1KG", odd: false });
+    expect(parseLines("chicken 500g, rice 1kg", "typed").items.map((i) => i.grams)).toEqual([500, 1000]);
   });
 });

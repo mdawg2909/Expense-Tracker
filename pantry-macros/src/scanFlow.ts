@@ -1,6 +1,7 @@
 import { mergeItems, parseLines } from "../shared/receipt";
 import type { InventoryItem } from "../shared/types";
-import { ApiFailure, scanPhoto, scanText, type ScanResponse } from "./api";
+import { ApiFailure, scanPhoto, scanText, serverStatus, type ScanResponse } from "./api";
+import { ocrFirstUse, readText } from "./ocr";
 import { BLUR_THRESHOLD, deletePhoto, getPhoto, prepare, putPhoto, toBase64 } from "./photos";
 import { getState, uid, update, type PhotoJob } from "./store";
 
@@ -60,18 +61,57 @@ export async function processQueue() {
   }
 }
 
+/** Whether the server has an AI for photos it cannot read as text. Asked once. */
+let aiOnServer: Promise<boolean> | null = null;
+export const serverHasAi = () =>
+  (aiOnServer ??= serverStatus()
+    .then((r) => r.ai)
+    .catch(() => {
+      aiOnServer = null;
+      return false;
+    }));
+
+const NO_TEXT = {
+  message: "No receipt text found in this photo.",
+  fix: "For a receipt, lay it flat in good light and fill the frame with it. For a fridge or loose food, tap Type or paste and list what you have.",
+};
+
 async function readJob(id: string) {
-  setJob(id, { status: "reading", error: undefined });
+  setJob(id, { status: "reading", error: undefined, detail: ocrFirstUse() ? "Getting the text reader ready. First time only, about 7 MB." : "Reading the text on your phone…" });
   const blob = await getPhoto(id).catch(() => undefined);
   if (!blob) {
     setJob(id, { status: "failed", error: { message: "This photo could not be loaded from the phone's storage.", fix: "Remove it and add it again." } });
     return;
   }
-  try {
-    const res = await scanPhoto(await toBase64(blob));
+  const done = async (res: ScanResponse) => {
     addToReview(res);
     await deletePhoto(id).catch(() => undefined); // analysed: do not keep it
     update((s) => ({ photos: s.photos.filter((p) => p.id !== id) }));
+  };
+  try {
+    // 1. Free: read the words on the phone and parse them as a receipt
+    let text = "";
+    try {
+      text = (await readText(blob)).text;
+      setJob(id, { detail: "Reading on your phone…" });
+    } catch {
+      /* the reader could not load (offline on first use): try the server */
+    }
+    const local = text ? parseLines(text, "receipt") : null;
+    if (local && local.items.some((i) => i.foodId)) {
+      setJob(id, { detail: "Adding nutrition…" });
+      const res = await scanText(text).catch(() => ({ ...local, kind: "receipt", via: "parser" }));
+      // a photo's lines are always receipt lines, even when few have prices
+      await done(res.items.length ? { ...res, items: res.items.map((i) => ({ ...i, source: "receipt" as const })) } : { ...local, kind: "receipt", via: "parser" });
+      return;
+    }
+    // 2. Only if this server has an AI: a fridge or ingredients photo
+    if (!(await serverHasAi())) {
+      setJob(id, { status: "failed", error: text ? NO_TEXT : { message: "The text reader could not load.", fix: "Connect to the internet once so it can download, then retry. Or tap Type or paste." } });
+      return;
+    }
+    setJob(id, { detail: "Asking the AI…" });
+    await done(await scanPhoto(await toBase64(blob)));
   } catch (e) {
     const err = e instanceof ApiFailure ? e : new ApiFailure("upstream", "Something went wrong reading this photo.", "Nothing is lost. Tap retry.");
     setJob(id, { status: "failed", error: { message: err.message, fix: err.fix } });

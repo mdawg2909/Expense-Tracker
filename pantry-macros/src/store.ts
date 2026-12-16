@@ -24,6 +24,7 @@ export interface PhotoJob {
   id: string;
   label: string; // "Photo 1"
   status: "queued" | "reading" | "failed" | "blurry";
+  detail?: string; // what "reading" is doing right now
   error?: { message: string; fix: string };
 }
 

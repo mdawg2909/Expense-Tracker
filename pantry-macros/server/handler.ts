@@ -32,6 +32,7 @@ export async function handle(raw: unknown, deps: Deps): Promise<Result> {
   const parsed = PantryRequest.safeParse(raw);
   if (!parsed.success) return fail(400, "bad_request", "The request was not in the expected shape.", "Update the app and try again.");
   const req = parsed.data;
+  if (req.action === "status") return { status: 200, body: { ai: !!deps.model } }; // does this server have an AI for photos and ideas
   if (req.action === "recipes") return recipes(req, deps);
   return scan(req, deps);
 }
@@ -56,7 +57,7 @@ async function scan(req: Extract<z.infer<typeof PantryRequest>, { action: "scan"
     await attachNutrition(items, deps);
     return { status: 200, body: { items, dropped, kind: "list", via: "parser" } };
   }
-  if (!deps.model) return fail(503, "not_configured", "Photo reading is not set up on this server.", "Tap Type or paste, then Scan Text to read a receipt on your iPhone. To read photos here, the server needs AI_PROVIDER set to local or anthropic.");
+  if (!deps.model) return fail(503, "not_configured", "No receipt text found in this photo.", "For a receipt, lay it flat in good light and fill the frame with it. For a fridge or loose food, tap Type or paste and list what you have.");
 
   let out: ScanOutput;
   try {

@@ -41,6 +41,7 @@ export interface ScanResponse {
 }
 
 export const scanPhoto = (data: string) => post<ScanResponse>({ action: "scan", image: { data, mediaType: "image/jpeg" } }, 180_000);
+export const serverStatus = () => post<{ ai: boolean }>({ action: "status" }, 8_000);
 export const scanText = (text: string) => post<ScanResponse>({ action: "scan", text }, 20_000);
 
 export const moreRecipes = (args: {

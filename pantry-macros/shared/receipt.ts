@@ -1,4 +1,4 @@
-import { FOOD_BY_ID, matchFood } from "./foods";
+import { FOOD_BY_ID, FOODS, matchFood } from "./foods";
 import type { InventoryItem, Unit } from "./types";
 
 /** Shelf-edge and till abbreviations seen on UK supermarket receipts. */
@@ -82,7 +82,19 @@ function toMetric(v: number, u: string): { value: number; unit: Unit } {
   return { value: v, unit: "ml" };
 }
 
-function expand(text: string): { text: string; unknown: string[] } {
+// Every word the app already knows, so a misread is only corrected toward one of them
+let VOCAB: Set<string> | null = null;
+const vocab = () =>
+  (VOCAB ??= new Set([...Object.keys(ABBREV), ...Object.values(ABBREV), ...FOODS.flatMap((f) => [...f.aliases, f.name.toLowerCase()])].flatMap((w) => w.split(/\s+/))));
+
+/** A photo reader's one-letter slip ("CHIN" for CHKN): the known abbreviation one letter away. */
+function ocrNeighbour(w: string): string | null {
+  if (w.length < 4 || vocab().has(w)) return null;
+  const near = Object.keys(ABBREV).filter((k) => k.length === w.length && [...k].filter((c, i) => c !== w[i]).length === 1);
+  return near.length === 1 ? near[0] : null;
+}
+
+function expand(text: string, ocr = false): { text: string; unknown: string[] } {
   const unknown: string[] = [];
   const words = text
     .toLowerCase()
@@ -91,6 +103,11 @@ function expand(text: string): { text: string; unknown: string[] } {
     .filter(Boolean)
     .map((w) => {
       if (ABBREV[w]) return ABBREV[w];
+      const near = ocr ? ocrNeighbour(w) : null;
+      if (near) {
+        unknown.push(w); // corrected, so the person checks it
+        return ABBREV[near];
+      }
       // a short consonant cluster is an abbreviation we could not expand
       if (/^[a-z]{2,6}$/.test(w) && !/[aeiouy]/.test(w)) unknown.push(w);
       return w;
@@ -132,7 +149,7 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
     }
     if (receiptLike && /^(sub ?total|total|balance due)\b/i.test(line)) ended = /^total\b/i.test(line) || ended;
     // "2 @ £0.45   £0.90" multiplies the line above
-    const repeat = line.match(/^(\d+)\s*@\s*£?\d+\.\d{2}/);
+    const repeat = line.match(/^(\d+)\s*@\s*£?\d+\.\d{2}/) ?? (receiptLike ? line.match(/^(\d)\s*[@©®0oO]\s*[£6€]?\s*\d+\.\d{2}\b/) : null);
     if (repeat) {
       const prev = items[items.length - 1];
       if (prev) scale(prev, Number(repeat[1]));
@@ -158,6 +175,8 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
     }
     let body = line.replace(/@\s*£?\d+\.\d{2}\s*\/\s*kg/i, " ").replace(PRICE, " ").trim();
     if (!body) continue;
+    const ocr = receiptLike ? fixOcrSize(body) : { text: body, odd: false };
+    body = ocr.text;
     const nonFood = NON_FOOD.find((w) => new RegExp(`\\b${w}\\b`, "i").test(expand(body).text) || new RegExp(`\\b${w}\\b`, "i").test(lower));
     if (nonFood) {
       dropped.push({ line, why: "not food" });
@@ -165,7 +184,7 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
     }
 
     const { rest, qty, count } = parseQuantity(body);
-    const { text: expanded, unknown } = expand(rest);
+    const { text: expanded, unknown } = expand(rest, receiptLike);
     const hit = matchFood(expanded);
     if (columns && !seenFood && !hit) {
       dropped.push({ line, why: "header" });
@@ -203,10 +222,33 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
     } else if (item.grams == null && source === "receipt") {
       item.uncertain = true;
       item.reason = "No pack size on the line. Add the amount.";
+    } else if (receiptLike && item.unit === "g" && (item.grams ?? 0) > 3000) {
+      item.uncertain = true;
+      item.reason = `That is a lot for one line. Check it is ${describeQty(item)}.`;
+    } else if (ocr.odd) {
+      item.uncertain = true;
+      item.reason = `The pack size was hard to read. Check it is ${describeQty(item)}.`;
     }
     items.push(item);
   }
   return { items: mergeItems(items), dropped };
+}
+
+/**
+ * Photo text readers often see the G of "500G" as a 6 ("5006") and O as 0.
+ * Only touches a line with no readable size. `odd` marks a size that is not a
+ * round pack size after the fix, so the person checks it.
+ */
+export function fixOcrSize(body: string): { text: string; odd: boolean } {
+  let text = body.replace(/\b(\d+(?:\.\d+)?)\s*[KX][G6]\b/gi, "$1KG").replace(/\b[\dOo]*\d[\dOo]*(?=(?:kg|g|ml|l)\b)/gi, (t) => t.replace(/[Oo]/g, "0"));
+  if (/\d\s*(kg|g|ml|cl|l|ltr)\b/i.test(text)) return { text, odd: false };
+  let odd = false;
+  text = text
+    .replace(/\b(\d+\s*x\s*)?(\d{2,4})6\b/i, (_m, multi: string | undefined, n: string) => {
+      odd = Number(n) % 5 !== 0;
+      return `${multi ?? ""}${n}G`;
+    });
+  return { text, odd };
 }
 
 /** The first product line can be a multi-buy whose price sits on the "2 @" line below it. */

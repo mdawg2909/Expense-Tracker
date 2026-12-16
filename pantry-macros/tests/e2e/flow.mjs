@@ -85,11 +85,34 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
   };
   const sharp = await make(0);
   const blurry = await make(6);
+  // a "fridge shelf": sharp shapes, no words
+  const fridge = await (async () => {
+    const p = await browser.newPage({ viewport: { width: 600, height: 900 } });
+    await p.setContent(`<body style="margin:0;background:#dfe6e9">${Array.from({ length: 24 }, (_, i) => `<div style="position:absolute;left:${(i % 6) * 100 + 10}px;top:${Math.floor(i / 6) * 220 + 20}px;width:80px;height:${120 + (i % 3) * 30}px;border:4px solid #222;border-radius:12px;background:hsl(${i * 37},70%,55%)"></div>`).join("")}</body>`);
+    const buf = await p.screenshot({ type: "jpeg", quality: 90 });
+    await p.close();
+    return buf;
+  })();
+
+  // Free path: a receipt photo is read on the phone, no AI anywhere
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.route("**/api/pantry", (route) => (route.request().postDataJSON().image ? route.abort() : route.continue()));
+    await page.goto(base + "/#scan");
+    await page.locator("input[type=file][multiple]").setInputFiles({ name: "receipt.jpg", mimeType: "image/jpeg", buffer: sharp });
+    await page.getByRole("button", { name: /Add \d+ and see recipes/ }).waitFor({ timeout: 120_000 });
+    const found = await page.locator(".review").innerText().catch(() => page.locator("body").innerText());
+    for (const food of ["Chicken breast", "Basmati rice", "Broccoli", "Bananas"]) if (!found.includes(food)) failures.push(`receipt photo read on the phone is missing ${food}`);
+    if ((await page.locator(".job").count()) !== 0) failures.push("a read photo was kept");
+    await ctx.close();
+  }
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
-  // simulate the API failing for photos
+  // a server with an AI that is failing: photos the phone cannot read as text go to it
   await page.route("**/api/pantry", (route) => {
     const body = route.request().postDataJSON();
+    if (body.action === "status") return route.fulfill({ status: 200, contentType: "application/json", body: '{"ai":true}' });
     if (body.image) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "llm_unavailable", message: "The photo reader is busy.", fix: "Your photo is kept. Wait a minute, then retry." } }) });
     return route.continue();
   });
@@ -100,7 +123,7 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
   await page.getByRole("button", { name: "Save" }).click();
   await page.goto(base + "/#scan");
   await page.locator("input[type=file][multiple]").setInputFiles([
-    { name: "sharp.jpg", mimeType: "image/jpeg", buffer: sharp },
+    { name: "fridge.jpg", mimeType: "image/jpeg", buffer: fridge },
     { name: "blurry.jpg", mimeType: "image/jpeg", buffer: blurry },
   ]);
   await page.locator(".job--failed").waitFor();
@@ -123,4 +146,4 @@ if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);
 }
-console.log("e2e ok: photo failures keep photos and edits; no overflow, inputs >= 16px, >= 3 recipes on target at 390x844 and 430x932, light and dark");
+console.log("e2e ok: receipt photo read on the phone without AI; photo failures keep photos and edits; no overflow, inputs >= 16px, >= 3 recipes on target at 390x844 and 430x932, light and dark");

@@ -28,10 +28,10 @@ export const putPhoto = (id: string, blob: Blob) => tx("readwrite", (s) => s.put
 export const getPhoto = (id: string) => tx<Blob | undefined>("readonly", (s) => s.get(id));
 export const deletePhoto = (id: string) => tx("readwrite", (s) => s.delete(id));
 
-/** Downscale to 1600 px on the long edge as JPEG; returns the blob and a sharpness score. */
+/** Downscale to 2000 px on the long edge as JPEG; returns the blob and a sharpness score. */
 export async function prepare(file: Blob): Promise<{ blob: Blob; sharpness: number }> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
   const w = Math.round(bitmap.width * scale);
   const h = Math.round(bitmap.height * scale);
   const canvas = document.createElement("canvas");
