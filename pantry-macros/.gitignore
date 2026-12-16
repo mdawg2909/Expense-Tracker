@@ -5,5 +5,5 @@ dist/
 !.env.example
 .vercel/
 .hallmark/shots/
-screens/
+/screens/
 public/ocr/
