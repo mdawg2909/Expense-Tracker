@@ -116,7 +116,13 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
   const rawLines = receiptLike ? byLine : byLine.flatMap((l) => l.split(/,|;/)).map((l) => l.trim()).filter(Boolean);
   const items: InventoryItem[] = [];
   const dropped: ParseResult["dropped"] = [];
-  const firstPriced = receiptLike ? rawLines.findIndex((l) => PRICE.test(l) && !TILL.test(l)) : 0;
+  // A product line carries words and a price. iPhone Live Text often reads a
+  // receipt in columns instead (all names, then all prices): then no line has
+  // both, and the header is whatever comes before the first food it knows.
+  const isProductLine = (l: string) => PRICE.test(l) && /[a-z]{2}/i.test(l.replace(PRICE, "")) && !TILL.test(l);
+  const columns = receiptLike && !rawLines.some(isProductLine);
+  const firstPriced = receiptLike && !columns ? rawLines.findIndex((l) => PRICE.test(l) && !TILL.test(l)) : 0;
+  let seenFood = false;
   let ended = false;
 
   for (const [index, line] of rawLines.entries()) {
@@ -161,6 +167,11 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
     const { rest, qty, count } = parseQuantity(body);
     const { text: expanded, unknown } = expand(rest);
     const hit = matchFood(expanded);
+    if (columns && !seenFood && !hit) {
+      dropped.push({ line, why: "header" });
+      continue;
+    }
+    if (hit) seenFood = true;
 
     const item: InventoryItem = {
       id: uid(),

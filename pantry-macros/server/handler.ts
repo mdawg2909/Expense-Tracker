@@ -56,7 +56,7 @@ async function scan(req: Extract<z.infer<typeof PantryRequest>, { action: "scan"
     await attachNutrition(items, deps);
     return { status: 200, body: { items, dropped, kind: "list", via: "parser" } };
   }
-  if (!deps.model) return fail(503, "not_configured", "Photo reading is not set up on this server.", "Type or paste your list instead. To read photos, set AI_PROVIDER to local (Ollama or LM Studio) or anthropic.");
+  if (!deps.model) return fail(503, "not_configured", "Photo reading is not set up on this server.", "Tap Type or paste, then Scan Text to read a receipt on your iPhone. To read photos here, the server needs AI_PROVIDER set to local or anthropic.");
 
   let out: ScanOutput;
   try {

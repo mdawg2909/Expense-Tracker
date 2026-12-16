@@ -2,7 +2,12 @@
 
 ## Setup
 
-Needs Node 20 or later, and a free AI on your computer to read photos. [Ollama](https://ollama.com) is the simplest; LM Studio works too.
+There are two free ways to read receipts:
+
+- **On the iPhone, no server AI:** in Scan, tap **Type or paste**, then tap the text box again and choose **Scan Text**. iPhone Live Text reads the receipt on the phone and the app turns it into your pantry. Set `AI_PROVIDER=none` and the app can be hosted anywhere, Vercel included. Photos of a fridge or loose ingredients need an AI, so type those.
+- **Photos read by an AI on your computer**, set up below.
+
+Needs Node 20 or later, and for photos a free AI on your computer. [Ollama](https://ollama.com) is the simplest; LM Studio works too.
 
 1. Install Ollama and pull a vision model (about 6 GB; a smaller option is `gemma3:4b`):
 

@@ -80,7 +80,7 @@ describe("photo problems", () => {
 
   it("without a key, photos are refused with the typed-list fallback", async () => {
     const res = await handle({ action: "scan", image }, { model: null });
-    expect(res.body).toMatchObject({ error: { code: "not_configured", fix: expect.stringMatching(/Type or paste/) } });
+    expect(res.body).toMatchObject({ error: { code: "not_configured", fix: expect.stringMatching(/Scan Text/) } });
   });
 
   it("rejects malformed requests", async () => {

@@ -30,7 +30,7 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
     await overflow("scan empty");
 
     // Tap 1: type a list. Paste the receipt, read it.
-    await page.getByRole("button", { name: "Type a list" }).click();
+    await page.getByRole("button", { name: "Type or paste" }).click();
     await page.locator("textarea").fill(receipt);
     await overflow("type sheet");
     await page.getByRole("button", { name: "Read the list" }).click();

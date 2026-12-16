@@ -34,6 +34,14 @@ describe("UK receipt fixture", () => {
   });
 });
 
+describe("iPhone Live Text", () => {
+  it("reads a receipt scanned column by column: names first, prices after", () => {
+    const text = ["GREENWAY SUPERSTORE", "CHKN BRST FLTS 1KG", "FR RNG EGGS LGE 12", "BROCC 360G", "CARRIER BAG", "TOTAL", "£6.50", "£3.10", "£0.79", "£0.10", "£10.49"].join("\n");
+    const { items } = parseLines(text);
+    expect(items.map((i) => [i.foodId, i.grams])).toEqual([["chicken-breast", 1000], ["eggs", 600], ["broccoli", 360]]);
+  });
+});
+
 describe("typed lists", () => {
   it("reads counts, sizes and commas", () => {
     const { items } = parseLines("chicken thighs 600g, 6 eggs\n2 x chopped tomatoes 400g\nrice", "typed");
