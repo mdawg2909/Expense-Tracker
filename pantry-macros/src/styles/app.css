@@ -354,6 +354,8 @@ button.row__hit:active { background: var(--color-paper-3); }
 .sources summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 500; color: var(--color-ink); }
 .sources summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 4px; }
 .sources ul { display: grid; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; }
+.left-out__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs); min-width: 0; }
+.left-out__row .row__raw { min-width: 0; overflow-wrap: anywhere; }
 .raw { font: 400 var(--text-sm) var(--font-outlier); color: var(--color-ink-2); }
 
 /* ---------------------------------------------------------------- sheets */

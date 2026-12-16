@@ -116,6 +116,51 @@ function expand(text: string, ocr = false): { text: string; unknown: string[] } 
   return { text: words.join(" "), unknown };
 }
 
+/**
+ * Words that describe a product without changing what food it is: shop and
+ * range names, sizes, cuts, how it is packed or prepared, and the filler of a
+ * typed list. Any other word left over after a food matched means the line
+ * may be something else ("PASTA SAUCE", "OAT MILK"), so it waits for a tap.
+ */
+const NEUTRAL = new Set(
+  (
+    "tesco sainsbury sainsburys js asda aldi lidl morrisons waitrose co op coop iceland ocado m s ms finest taste the difference extra special essentials value smart price everyday deluxe specially selected simply by " +
+    "organic british brit scottish scot welsh irish english uk farm farmhouse " +
+    "fresh large medium small mini big jumbo free range lean mature mild natural plain classic original premium standard loose whole half mixed weight family " +
+    "pack multipack bag tin tinned can canned jar bottle block box punnet bunch net tray carton pot tub loaf dozen each pcs piece pieces x " +
+    "chopped sliced diced grated frozen chilled raw cooked boneless skinless skin on off fillet fillets loin loins steak steaks chunks florets spears baby washed prepared trimmed ready to eat " +
+    "fat reduced low high light lite semi skimmed in with of and a an for some few couple about approx roughly my"
+  ).split(" "),
+);
+const stem = (w: string) => w.replace(/(es|s)$/, "");
+
+/** Variety and cut words that stay the same food: gala apples, salted butter, split lentils. */
+export const VARIETY: Record<string, string> = {
+  "turkey-mince": "breast", lentils: "split", honey: "clear set squeezy runny", "peanut-butter": "smooth crunchy", butter: "salted unsalted spreadable",
+  spinach: "leaf", apples: "gala braeburn pink lady jazz granny smith royal cox", avocado: "ripe ripen", "olive-oil": "virgin pure", mushrooms: "closed cup chestnut button white",
+  lemon: "unwaxed waxed", "basmati-rice": "easy cook", "soy-sauce": "dark light", feta: "greek pdo cheese", potatoes: "white maris piper king edward baking", quinoa: "white",
+  tomatoes: "salad cherry vine", "chopped-tomatoes": "italian", garlic: "bulb bulbs", chickpeas: "water", "kidney-beans": "water", couscous: "cous",
+};
+
+/**
+ * Words of a matched line that neither its food nor a describing word
+ * accounts for. A word counts as accounted for in its printed or its expanded
+ * form ("CHICK PEAS" is not chicken), and a cut-off last word ("FUSILL") when
+ * it starts a word that is.
+ */
+function leftover(rest: string, food: { id: string; name: string; aliases: string[] }): string[] {
+  const own = new Set([...food.aliases, food.name.toLowerCase(), VARIETY[food.id] ?? ""].flatMap((a) => a.split(/[^a-z]+/)).filter(Boolean).map(stem));
+  const known = (w: string) => NEUTRAL.has(w) || own.has(stem(w));
+  const words = rest.toLowerCase().split(/[^a-z0-9%]+/).filter((w) => w.length > 1 && !/\d|%/.test(w));
+  return words.filter((w, n) => {
+    if (known(w)) return false;
+    const exp = ABBREV[w]?.split(" ");
+    if (exp && exp.every(known)) return false;
+    if ((n === words.length - 1 || w.length >= 4) && w.length >= 2 && [...own, ...NEUTRAL].some((k) => k.length > w.length && k.startsWith(w))) return false;
+    return true;
+  });
+}
+
 const title = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 /** What you taught the app on this device: a line's key to a food id, or "not-food". */
@@ -250,6 +295,9 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
     } else if (unknown.length && !taught) {
       item.uncertain = true;
       item.reason = `Guessed from "${unknown.join(" ").toUpperCase()}". Check it is ${hit.food.name.toLowerCase()}.`;
+    } else if (!taught && leftover(rest, hit.food).length) {
+      item.uncertain = true;
+      item.reason = `Not sure this is ${hit.food.name.toLowerCase()}: "${leftover(rest, hit.food).join(" ").toUpperCase()}" may make it something else. Check it, or remove it.`;
     } else if (item.grams == null && source === "receipt") {
       item.uncertain = true;
       item.reason = "No pack size on the line. Add the amount.";
@@ -311,7 +359,8 @@ function scale(item: InventoryItem, n: number) {
 export function mergeItems(items: InventoryItem[]): InventoryItem[] {
   const out: InventoryItem[] = [];
   for (const it of items) {
-    const same = it.foodId && out.find((o) => o.foodId === it.foodId && o.unit === it.unit);
+    // a line held for a tap stays on its own, so a guess never hides inside a sure item
+    const same = it.foodId && !it.uncertain && out.find((o) => o.foodId === it.foodId && o.unit === it.unit && !o.uncertain);
     if (same) {
       same.quantity = same.quantity != null && it.quantity != null ? same.quantity + it.quantity : same.quantity ?? it.quantity;
       same.grams = same.grams != null && it.grams != null ? same.grams + it.grams : same.grams ?? it.grams;

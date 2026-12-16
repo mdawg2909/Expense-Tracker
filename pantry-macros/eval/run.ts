@@ -86,6 +86,24 @@ async function realLayer() {
   report.real = { lineAccuracy: all.lineAccuracy, lines: all.lines, mistakes: all.mistakes };
 }
 
+// Products the app has no food for must wait for a tap, never go in as a guess.
+{
+  const { OFF_TABLE_LINES } = await import("./receipts/offtable");
+  const { splitConfident } = await import("../shared/pantry");
+  const txt = ["TESCO", ...OFF_TABLE_LINES.map((l) => `${l}     £1.00`), "TOTAL £40.00"].join("\n");
+  const { sure } = splitConfident(parseLines(txt, "receipt").items);
+  console.log(`\nOff-table products (${OFF_TABLE_LINES.length}): sure and wrong ${sure.length}${sure.map((i) => `\n  ${i.raw} -> ${i.foodId}`).join("")}`);
+  report.offTable = { lines: OFF_TABLE_LINES.length, sureAndWrong: sure.length, wrong: sure.map((i) => `${i.raw} -> ${i.foodId}`) };
+  // and how many real food lines the same rule holds back for a tap
+  const held = receipts.map((r) => {
+    const { sure: s2, check } = splitConfident(parseLines(r.text, "receipt").items);
+    return { sure: s2.length, check: check.filter((i) => i.foodId).length };
+  });
+  const tot = held.reduce((a, b) => ({ sure: a.sure + b.sure, check: a.check + b.check }), { sure: 0, check: 0 });
+  console.log(`Known food on clean text: ${tot.sure} straight in, ${tot.check} held for a tap`);
+  report.textAutoAdd = tot;
+}
+
 if (args.has("--photo")) await photoLayer();
 if (args.has("--real")) await realLayer();
 if (args.has("--record")) {

@@ -117,6 +117,19 @@ for (const [w, h] of sizes) {
   const after = await state(page);
   if (after.inventory.length !== 0) failures.push(`undo left ${after.inventory.length} items in the pantry`);
   await page.goto(base + "/#scan");
+  // Skip takes a line off once; it is read again next time
+  await page.getByRole("button", { name: "Skip" }).click();
+  if ((await state(page)).check.length !== 0) failures.push("skip did not take the line off the Check card");
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill(receipt);
+  await page.getByRole("button", { name: "Add to pantry" }).click();
+  // Skip's own undo bar is still up, so wait for the scan itself
+  const back = await page.waitForFunction(() => (JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}").check ?? []).length === 1, null, { timeout: 8000 }).then(() => true, () => false);
+  if (!back) failures.push("a skipped line was remembered as not food");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.goto(base + "/#scan");
+  // Not food lives behind Fix, and says it sticks
+  await page.getByRole("button", { name: "Fix" }).click();
   await page.getByRole("button", { name: "Not food" }).click();
   if ((await state(page)).check.length !== 0) failures.push("not food did not take the line off the Check card");
   await page.getByRole("button", { name: "Type a list" }).click();
@@ -126,6 +139,14 @@ for (const [w, h] of sizes) {
   const again = await state(page);
   if (again.check.length !== 0) failures.push("a line marked not food came back to be checked");
   if (again.inventory.length !== 18) failures.push(`the second scan added ${again.inventory.length} items, expected 18`);
+  // the left-out list shows only what was left out as not food, and each can be added back
+  await page.goto(base + "/#scan");
+  await page.locator("details.sources summary").click();
+  const leftOut = await page.locator("details.sources li").allInnerTexts();
+  if (leftOut.some((l) => /TOTAL|VISA|TESCO/i.test(l))) failures.push(`the left-out list shows till lines: ${leftOut.join(" | ")}`);
+  await page.locator("details.sources li", { hasText: "PRVNCL" }).getByRole("button", { name: "Add back" }).click();
+  if (!(await state(page)).check.some((i) => /PRVNCL/.test(i.raw ?? ""))) failures.push("add back did not put the line on the Check card");
+  if (Object.values(await page.evaluate(() => JSON.parse(localStorage.getItem("pantry-macros:learned:v1") ?? "{}"))).includes("not-food")) failures.push("add back left the line remembered as not food");
   // a slow nutrition lookup must not wipe a list typed meanwhile
   await page.route("**/api/pantry", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
   await page.goto(base + "/#scan");

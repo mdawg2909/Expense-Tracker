@@ -3,7 +3,7 @@ import { describeQty, NOT_FOOD } from "../../shared/receipt";
 import type { InventoryItem } from "../../shared/types";
 import { forget, remember } from "../learned";
 import { getPhoto } from "../photos";
-import { acceptChecked, addFiles, dropChecked, processQueue, removeJob, retry, serverHasAi, submitText } from "../scanFlow";
+import { acceptChecked, addBack, addFiles, dropChecked, processQueue, removeJob, retry, serverHasAi, submitText } from "../scanFlow";
 import { useStore, type PhotoJob } from "../store";
 import { Dock, Sheet } from "../ui";
 import { EditSheet } from "./Pantry";
@@ -35,7 +35,9 @@ export function ScanScreen() {
       dropChecked(i, "Marked as not food. It will be left out next time", () => forget(raw));
     } else dropChecked(i, `Removed ${i.name}`);
   };
+  const skip = (i: InventoryItem) => dropChecked(i, `Skipped ${i.foodId ? i.name : "the line"}`);
   const last = s.history[0];
+  const leftOut = (last?.dropped ?? []).filter((d) => d.why === "not food" || d.why === "you said not food");
   const quiet = s.photos.length === 0 && s.check.length === 0;
   const artifact = import.meta.env.MODE === "artifact";
 
@@ -95,8 +97,8 @@ export function ScanScreen() {
                       Keep
                     </button>
                   )}
-                  <button class="btn btn--quiet btn--small" onClick={() => notFood(i)}>
-                    {i.raw ? "Not food" : "Remove"}
+                  <button class="btn btn--quiet btn--small" onClick={() => skip(i)}>
+                    Skip
                   </button>
                 </span>
               </li>
@@ -105,15 +107,18 @@ export function ScanScreen() {
         </section>
       )}
 
-      {last?.dropped && last.dropped.length > 0 && (
+      {leftOut.length > 0 && (
         <details class="sources">
           <summary>
-            Last scan left out {last.dropped.length} {last.dropped.length === 1 ? "line" : "lines"} that {last.dropped.length === 1 ? "is" : "are"} not food
+            Last scan left out {leftOut.length} {leftOut.length === 1 ? "line" : "lines"} as not food
           </summary>
-          <ul role="list">
-            {last.dropped.map((d, n) => (
-              <li key={n}>
+          <ul role="list" class="left-out">
+            {leftOut.map((d) => (
+              <li key={d.line} class="left-out__row">
                 <span class="row__raw">{d.line.replace(/\s+/g, " ")}</span>
+                <button class="btn btn--quiet btn--small" onClick={() => addBack(d.line)} aria-label={`Add back ${d.line.replace(/\s+/g, " ")}`}>
+                  Add back
+                </button>
               </li>
             ))}
           </ul>

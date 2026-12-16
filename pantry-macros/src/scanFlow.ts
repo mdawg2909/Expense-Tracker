@@ -1,6 +1,6 @@
 import { lineKey, parseLines, type ParseResult } from "../shared/receipt";
 import { addToPantry, applyUndo, splitConfident, type UndoRecord } from "../shared/pantry";
-import { getLearned } from "./learned";
+import { forget, getLearned } from "./learned";
 import type { InventoryItem } from "../shared/types";
 import { ApiFailure, scanPhoto, scanText, serverStatus, type ScanResponse } from "./api";
 import { ocrFirstUse, readText } from "./ocr";
@@ -34,7 +34,7 @@ function takeIn(res: ScanResponse, soft = false): { added: number; check: number
   update((s) => ({
     inventory,
     check: [...s.check, ...fresh],
-    history: [{ id: uid(), at: Date.now(), kind: res.kind, count: res.items.length, names: res.items.slice(0, 6).map((i) => i.name), dropped: res.dropped }, ...s.history].slice(0, 50),
+    history: [{ id: uid(), at: Date.now(), kind: res.kind, count: res.items.length, names: res.items.slice(0, 6).map((i) => i.name), dropped: leftOutAsNotFood(res.dropped) }, ...s.history].slice(0, 50),
   }));
   if (sure.length) {
     session = session ? { undo: { steps: [...session.undo.steps, ...undo.steps] }, added: session.added + sure.length } : { undo, added: sure.length };
@@ -47,6 +47,25 @@ function takeIn(res: ScanResponse, soft = false): { added: number; check: number
     haptic();
   }
   return { added: sure.length, check: fresh.length };
+}
+
+/** Keep only lines left out as not food: till, card and total lines are not worth keeping or showing. */
+const leftOutAsNotFood = (d: ScanResponse["dropped"]) => d.filter((x) => x.why === "not food" || x.why === "you said not food");
+
+/** Put a line the last scan left out back on the Check card, and stop leaving it out. */
+export function addBack(line: string) {
+  forget(line);
+  const items = parseLines(line, "receipt", getLearned()).items;
+  const back: InventoryItem[] = (items.length ? items : [{ id: uid(), foodId: null, name: line, quantity: null, unit: null, grams: null, uncertain: true, raw: line, source: "receipt" as const }]).map((i) => ({
+    ...i,
+    raw: line,
+    uncertain: true,
+    reason: i.foodId ? `You added this back. Check it is ${i.name.toLowerCase()}.` : i.reason,
+  }));
+  update((s) => ({
+    check: [...s.check, ...back],
+    history: s.history.map((h, n) => (n === 0 && h.dropped ? { ...h, dropped: h.dropped.filter((d) => d.line !== line) } : h)),
+  }));
 }
 
 /** After a scan, show what you can cook, unless something needs you on Scan. */
