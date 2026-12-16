@@ -11,3 +11,4 @@ dist-artifact/
 data/raw/*
 !data/raw/SHA256SUMS
 eval/out/
+api/_pantry.mjs
