@@ -11,3 +11,19 @@ let html = readFileSync(file, "utf8")
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Instrument+Sans:wght@400;500&family=Schibsted+Grotesk:wght@700&display=swap" />`,
   );
 writeFileSync(file, html);
+
+// One self-contained file: the CSS and JS go inline, so the page can be imported anywhere as a single HTML document.
+import { readdirSync, rmSync } from "node:fs";
+const dir = new URL("../dist-artifact/assets/", import.meta.url);
+let one = readFileSync(file, "utf8");
+for (const name of readdirSync(dir)) {
+  const body = readFileSync(new URL(name, dir), "utf8");
+  if (name.endsWith(".css")) one = one.replace(new RegExp(`<link rel="stylesheet" crossorigin href="./assets/${name}">`), () => `<style>\n${body}\n</style>`);
+  if (name.endsWith(".js")) {
+    if (body.includes("</script")) throw new Error(`${name} contains </script and cannot be inlined`);
+    one = one.replace(new RegExp(`<script type="module" crossorigin src="./assets/${name}"></script>`), () => `<script type="module">\n${body}\n</script>`);
+  }
+}
+if (one.includes("./assets/")) throw new Error("an asset was not inlined");
+writeFileSync(file, one);
+rmSync(dir, { recursive: true });
