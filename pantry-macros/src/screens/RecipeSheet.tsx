@@ -1,3 +1,4 @@
+import { FOOD_BY_ID } from "../../shared/foods";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Macros } from "../../shared/foods";
 import type { Recipe } from "../../shared/types";
@@ -62,7 +63,10 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
           ))}
         </ul>
         {toBuy.length > 0 && (
-          <button class="btn btn--quiet btn--wide" onClick={() => update((st) => ({ shopping: [...st.shopping, ...toBuy.map((name) => ({ id: uid(), name, done: false, note: `For ${r.title}` }))] }))}>
+          <button class="btn btn--quiet btn--wide" onClick={() => update((st) => ({ shopping: [...st.shopping, ...toBuy.map((name) => {
+                const ing = r.ingredients.find((i) => i.extra && i.name.toLowerCase() === name.toLowerCase());
+                return { id: uid(), name, done: false, note: ing ? `${howMuch(ing.foodId, ing.grams * servings)} for ${r.title}` : `For ${r.title}` };
+              })] }))}>
             Add {toBuy.length === 1 ? toBuy[0].toLowerCase() : `${toBuy.length} items`} to the shopping list
           </button>
         )}
@@ -228,3 +232,13 @@ function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void
 }
 
 export { Icon };
+
+/** What to buy: whole ones for things sold singly (1 lime, not 10 g), grams otherwise. */
+function howMuch(foodId: string | null, grams: number): string {
+  const f = foodId ? FOOD_BY_ID[foodId] : undefined;
+  if (f?.unitGrams && f.unitName) {
+    const n = Math.max(1, Math.ceil(grams / f.unitGrams - 0.15));
+    return `${n} ${f.unitName}${n === 1 ? "" : "s"}`;
+  }
+  return `${Math.round(grams)} g`;
+}

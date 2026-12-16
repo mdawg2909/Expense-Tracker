@@ -1,5 +1,5 @@
 import { go } from "../nav";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { perMealTarget } from "../../shared/macros";
 import { rank, suggestRecipes } from "../../shared/recipes";
 import type { Recipe } from "../../shared/types";
@@ -17,17 +17,26 @@ export function RecipesScreen() {
   const [asking, setAsking] = useState<"idle" | "loading" | { message: string; fix: string }>("idle");
   const [openId, setOpenId] = useState<string | null>(null);
   const [targetsOpen, setTargetsOpen] = useState(false);
+  const [view, setView] = useState<"pantry" | "all">(s.inventory.length ? "pantry" : "all");
+  const browsing = view === "all" || s.inventory.length === 0;
+  // food just arrived in an empty pantry: show what it makes
+  const had = useRef(s.inventory.length);
+  useEffect(() => {
+    if (had.current === 0 && s.inventory.length > 0) setView("pantry");
+    had.current = s.inventory.length;
+  }, [s.inventory.length]);
   const [ai, setAi] = useState(false); // "Suggest more ideas" needs an AI on the server
   useEffect(() => void serverHasAi().then(setAi), []);
 
   const local = useMemo(
-    () => suggestRecipes({ inventory: s.inventory, staples: s.staples, target, tolerance: s.targets.tolerance, allowExtras: s.allowExtras }),
-    [s.inventory, s.staples, s.targets, s.allowExtras],
+    () => suggestRecipes({ inventory: s.inventory, staples: s.staples, target, tolerance: s.targets.tolerance, allowExtras: browsing || s.allowExtras, browse: browsing }),
+    [s.inventory, s.staples, s.targets, s.allowExtras, browsing],
   );
   const recipes = useMemo(() => {
     const titles = new Set(extra.map((r) => r.title.toLowerCase()));
+    if (browsing) return local; // already ordered: fewest things to buy first
     return rank([...extra, ...local.filter((r) => !titles.has(r.title.toLowerCase()))]);
-  }, [local, extra]);
+  }, [local, extra, browsing]);
   const onTarget = recipes.filter((r) => r.fit.within);
   const near = recipes.filter((r) => !r.fit.within);
   const open = recipes.find((r) => r.id === openId) ?? s.saved.find((r) => r.id === openId) ?? null;
@@ -53,14 +62,38 @@ export function RecipesScreen() {
       <TargetsReadout onEdit={() => setTargetsOpen(true)} />
 
 
-      {s.inventory.length === 0 ? (
-        <div class="empty">
-          <h2>Nothing in the pantry yet</h2>
-          <p>Recipes are built from what you have. Photograph a receipt or type a list.</p>
-          <a class="btn btn--primary" href="#scan" onClick={go("scan")}>
-            Scan food
-          </a>
-        </div>
+      <div class="chips" role="group" aria-label="Which recipes">
+        <button class="chip" aria-pressed={!browsing} disabled={s.inventory.length === 0} onClick={() => setView("pantry")}>
+          From your pantry
+        </button>
+        <button class="chip" aria-pressed={browsing} onClick={() => setView("all")}>
+          All recipes
+        </button>
+      </div>
+
+      {browsing ? (
+        <>
+          <p class="note">
+            {s.inventory.length === 0
+              ? "Your pantry is empty, so every recipe lists what to buy. Open one to add its food to the shopping list, or scan what you have."
+              : "Every recipe, fewest things to buy first. Open one to add what it needs to the shopping list."}
+          </p>
+          {s.inventory.length === 0 && (
+            <a class="btn btn--quiet" href="#scan" onClick={go("scan")}>
+              Scan food
+            </a>
+          )}
+          <h2 class="list-head">
+            <span>All recipes</span>
+            <span class="list-head__count num">{recipes.length}</span>
+          </h2>
+          <ul class="labels" role="list">
+            {recipes.map((r) => (
+              <RecipeLabel key={r.id} recipe={r} tolerance={s.targets.tolerance} onOpen={() => setOpenId(r.id)} />
+            ))}
+          </ul>
+          <p class="fineprint">Macros per serving are estimates from CoFID 2021 and USDA FoodData Central, by raw weight. Amounts are sized to your target; buy at least what each recipe lists.</p>
+        </>
       ) : (
         <>
           <h2 class="list-head">

@@ -41,7 +41,7 @@ for (const [w, h] of sizes) {
         if (text === 200) {
           // reduced motion: nothing animates or transitions for longer than an instant
           const moving = await page.evaluate(() => document.getAnimations().filter((a) => (a.effect?.getTiming().duration ?? 0) > 1).length);
-          if (moving) failures.push(`${tag} ${where}: ${moving} animations run under reduced motion`);
+          if (moving) failures.push(`${tag} ${where}: ${moving} animations run under reduced motion; all recipes can be browsed and shopped for`);
         }
       };
       const shoot = (name) => text === 100 && page.screenshot({ path: `${out}/${tag}-${name}.png` });
@@ -242,9 +242,26 @@ for (const [w, h] of sizes) {
   await ctx.close();
 }
 
+// Browse: every recipe can be seen with an empty pantry, and what it needs goes on the shopping list.
+{
+  const ctx = await ctxFor(390, 844, "light");
+  const page = await ctx.newPage();
+  await page.goto(base + "/#recipes");
+  const all = page.getByRole("button", { name: "All recipes" });
+  if ((await all.getAttribute("aria-pressed")) !== "true") failures.push("with an empty pantry, Recipes does not show all recipes");
+  const cards = await page.locator(".label").count();
+  if (cards < 100) failures.push(`browse shows ${cards} recipes, expected 100 or more`);
+  for (const f of await layoutProblems(page)) failures.push(`browse: ${f}`);
+  await page.locator(".label__hit").first().click();
+  await page.getByRole("button", { name: /to the shopping list/ }).click();
+  const shop = (await state(page)).shopping ?? [];
+  if (shop.length < 2) failures.push(`adding a recipe's food put ${shop.length} items on the shopping list`);
+  await ctx.close();
+}
+
 await browser.close();
 if (failures.length) {
   console.error([...new Set(failures)].join("\n"));
   process.exit(1);
 }
-console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, light and dark, 100% and 200% text, reduced motion`);
+console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, light and dark, 100% and 200% text, reduced motion; all recipes can be browsed and shopped for`);

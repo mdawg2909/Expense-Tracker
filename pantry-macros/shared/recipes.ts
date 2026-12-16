@@ -17,6 +17,8 @@ export interface EngineInput {
   tolerance: number;
   allowExtras: boolean;
   maxExtras?: number;
+  /** Every recipe, buying whatever is missing: for choosing what to shop for. */
+  browse?: boolean;
 }
 
 type Resolved = { foodId: string; name: string; per100g: Macros; source: string; fromInventory: boolean; staple: boolean; extra: boolean; available: number | null };
@@ -41,7 +43,7 @@ function resolver(input: EngineInput) {
 /** Local recipe engine: templates filled from the inventory, grams fitted to the target. */
 export function suggestRecipes(input: EngineInput): Recipe[] {
   const resolve = resolver(input);
-  const maxExtras = input.allowExtras ? input.maxExtras ?? 3 : 0;
+  const maxExtras = input.browse ? Infinity : input.allowExtras ? input.maxExtras ?? 3 : 0;
   const out: Recipe[] = [];
 
   for (const t of TEMPLATES) {
@@ -76,7 +78,7 @@ export function suggestRecipes(input: EngineInput): Recipe[] {
     }
     if (!ok) continue;
     // at least the main ingredient must be yours: no all-shopping recipes
-    if (!picks[0]?.fromInventory && !picks[1]?.fromInventory) continue;
+    if (!input.browse && !picks[0]?.fromInventory && !picks[1]?.fromInventory) continue;
 
     if (bestSlot < 0) out.push(build(t, picks, input));
     else {
@@ -85,7 +87,8 @@ export function suggestRecipes(input: EngineInput): Recipe[] {
       out.push(tries.reduce((a, b) => (Number(b.fit.within) - Number(a.fit.within) || a.fit.worstPct - b.fit.worstPct) > 0 ? b : a));
     }
   }
-  return rank(out);
+  // browsing for a shop: fewest things to buy first, then nearest the target
+  return input.browse ? rank(out).sort((a, b) => a.extras.length - b.extras.length) : rank(out);
 }
 
 /** Fit one template with these picks, then write its title and method from the fitted amounts. */

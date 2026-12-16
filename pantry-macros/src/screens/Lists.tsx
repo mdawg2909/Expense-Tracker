@@ -19,18 +19,9 @@ export function SavedScreen() {
         <div class="empty">
           <h2>No saved recipes</h2>
           <p>Open a recipe and tap Save to keep it here, with its weights and macros.</p>
-          {s.inventory.length ? (
-            <a class="btn btn--quiet" href="#recipes" onClick={go("recipes")}>
-              Browse recipes
-            </a>
-          ) : (
-            <>
-              <p>Recipes come from the food in your pantry, so add some first.</p>
-              <a class="btn btn--quiet" href="#scan" onClick={go("scan")}>
-                Add food
-              </a>
-            </>
-          )}
+          <a class="btn btn--quiet" href="#recipes" onClick={go("recipes")}>
+            Browse recipes
+          </a>
         </div>
       ) : (
         <ul class="labels" role="list">
