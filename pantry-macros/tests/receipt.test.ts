@@ -85,3 +85,79 @@ TOTAL                          £13.89`;
     expect(parseLines("chicken 500g, rice 1kg", "typed").items.map((i) => i.grams)).toEqual([500, 1000]);
   });
 });
+
+describe("till layouts from other chains", () => {
+  const shop = (...lines: string[]) => ["SOME STORE", ...lines, "BREAD 800G   1.00", "TOTAL   9.99"].join("\n");
+  const find = (text: string, id: string) => parseLines(text).items.find((i) => i.foodId === id);
+  const only = (text: string) => parseLines(text).items.filter((i) => !/^bread/i.test(i.raw ?? ""));
+
+  it("reads a multibuy count printed as 'N x price', 'N @ price' or 'price x N'", () => {
+    for (const second of ["  2 x 0.95", "   2 @ 0.95", "  0.95 x 2", "  2 x £0.95"]) {
+      const items = only(shop("PORRIDGE OATS 1KG          1.90 A", second));
+      expect(items, second).toHaveLength(1);
+      expect(items[0], second).toMatchObject({ foodId: "oats", grams: 2000 });
+    }
+  });
+
+  it("reads a weight on the next line in any chain's format", () => {
+    for (const second of ["  0.709 kg x 0.80 GBP/kg", "  0.709kg @ £0.80/kg", "   0.709 kg @ 0.80 /kg"]) {
+      const items = only(shop("BANANAS                    0.57", second));
+      expect(items, second).toHaveLength(1);
+      expect(items[0], second).toMatchObject({ foodId: "bananas", grams: 709, uncertain: false });
+    }
+  });
+
+  it("reads pints as millilitres", () => {
+    expect(find(shop("SEMI SKIMMED MILK 4PT        1.45"), "milk-semi")).toMatchObject({ quantity: 2272, unit: "ml" });
+    expect(find(shop("SEMI SKIMMED MILK 2 PINTS    0.95"), "milk-semi")).toMatchObject({ quantity: 1136, unit: "ml" });
+  });
+
+  it("drops savings and discounts, which print a negative price", () => {
+    for (const saving of ["SPARKS OFFER          -£1.00", "Lidl Plus discount      -0.40", "OFFER PRICE SAVING   -0.25"]) {
+      const r = parseLines(shop("PORRIDGE OATS 1KG    1.90", saving));
+      expect(r.items.some((i) => i.raw === saving), saving).toBe(false);
+    }
+  });
+
+  it("counts a thing sold singly as one, without asking", () => {
+    expect(find(shop("RED PEPPER                0.55"), "red-pepper")).toMatchObject({ quantity: 1, unit: "each", uncertain: false });
+    expect(find(shop("UNWAXED LEMONS            0.30"), "lemon")).toMatchObject({ quantity: 1, unit: "each" });
+  });
+
+  it("finishes a word the till cut short", () => {
+    expect(find(shop("NATURAL COTTAGE CHEES 300G    1.20"), "cottage-cheese")).toMatchObject({ grams: 300 });
+    expect(find(shop("ASDA WHOLEWHEAT FUSILL 500G   0.75"), "wholewheat-pasta")).toMatchObject({ grams: 500 });
+  });
+
+  it("matches a name with an extra word in the middle", () => {
+    expect(find(shop("TURKEY THIGH MINCE 500G    3.00"), "turkey-mince")).toMatchObject({ grams: 500 });
+    expect(find(shop("BRIT BEEF STEAK MINCE 5% 750G   4.00"), "beef-mince-5")).toMatchObject({ grams: 750 });
+  });
+
+  it("keeps chick peas as chickpeas, not peas", () => {
+    expect(find(shop("CHICK PEAS IN WATER 400G    0.60"), "chickpeas")).toMatchObject({ grams: 400 });
+    expect(find(shop("CHICK PEAS IN WATER 400G    0.60"), "peas")).toBeUndefined();
+  });
+
+  it("drops household lines it has not seen before", () => {
+    for (const line of ["SWING BIN LINERS 50PK     1.50", "NON BIO CAPSULES 24PK    4.00"]) expect(parseLines(shop(line)).items.some((i) => i.raw === line), line).toBe(false);
+  });
+
+  it("reads own-brand Co-op lines, and still drops the operator number", () => {
+    const r = parseLines(shop("CO-OP RED SPLIT LENTILS 500G     £1.04", "CO-OP LEMONS 4PK     £0.74", "14/12/2026 18:42   ST 0412 OP 23"));
+    expect(r.items.find((i) => i.foodId === "lentils")).toMatchObject({ grams: 500 });
+    expect(r.items.find((i) => i.foodId === "lemon")).toMatchObject({ quantity: 4 });
+    expect(r.items.some((i) => /OP 23/.test(i.raw ?? ""))).toBe(false);
+  });
+
+  it("prefers the exact name over one with a word skipped", () => {
+    expect(find(shop("CHICKEN THIGH FILLETS 1KG      4.00"), "chicken-thigh")).toMatchObject({ grams: 1000 });
+    expect(find(shop("CHICKEN THIGH FILLETS 1KG      4.00"), "chicken-breast")).toBeUndefined();
+  });
+
+  it("does not apply a multibuy under a dropped line to the food above it", () => {
+    const items = only(shop("CARROTS 500G          0.50", "KITCHEN ROLL 2PK      3.00 A", "  1.50 x 2"));
+    expect(items.find((i) => i.foodId === "carrots")).toMatchObject({ grams: 500 });
+  });
+});
+

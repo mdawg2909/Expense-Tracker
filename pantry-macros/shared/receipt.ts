@@ -20,10 +20,10 @@ const ABBREV: Record<string, string> = {
 const NON_FOOD = [
   "carrier bag", "bag for life", "bag", "washing up", "washing-up", "detergent", "bleach", "shower gel", "shwr gel", "shampoo", "conditioner", "toothpaste",
   "deodorant", "deo", "toilet roll", "toilet tissue", "loo roll", "kitchen roll", "bin bags", "foil", "cling film", "batteries", "nappies", "tissues",
-  "cleaner", "sponge", "light bulb", "fabric", "laundry", "dishwasher", "razor", "hand wash", "handwash", "lynx", "magazine", "card", "stamps", "lottery",
+  "cleaner", "sponge", "bin liners", "liners", "capsules", "non bio", "light bulb", "fabric", "laundry", "dishwasher", "razor", "hand wash", "handwash", "lynx", "magazine", "card", "stamps", "lottery",
 ];
 // Till lines that are not products at all.
-const TILL = /\b(sub ?total|total|balance|change|cash|visa|mastercard|debit|credit|contactless|card ending|auth|merchant|vat|saving|savings|promotion|multibuy|discount|points|loyalty|reward|receipt|thank|items?\b.*sold|tel\b|store\b|served by|till\b|op\b|refund|amount due|reg\b|pan\b|aid\b)/i;
+const TILL = /\b(sub ?total|total|balance|change|cash|visa|mastercard|debit|credit|contactless|card ending|auth|merchant|vat|saving|savings|promotion|multibuy|discount|points|loyalty|reward|receipt|thank|items?\b.*sold|tel\b|store\b|served by|till\b|\bop\s+\d|refund|amount due|reg\b|pan\b|aid\b)/i;
 const DATE_TIME = /\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b|\b\d{1,2}:\d{2}\b/;
 const PRICE = /-?£?\s?\d+\.\d{2}\s*[a-z]?$/i;
 
@@ -44,7 +44,7 @@ function parseQuantity(text: string): { rest: string; qty: Qty; count: number } 
     qty = { quantity: n * each.value, unit: each.unit, grams: n * each.value };
     rest = rest.replace(multi[0], " ");
   } else {
-    const size = rest.match(/\b(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l|ltr|litre)\b/i);
+    const size = rest.match(/\b(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l|ltr|litre|pt|pints?)\b/i);
     if (size) {
       const m = toMetric(Number(size[1]), size[2]);
       qty = { quantity: m.value, unit: m.unit, grams: m.value };
@@ -79,6 +79,7 @@ function toMetric(v: number, u: string): { value: number; unit: Unit } {
   if (unit === "g") return { value: v, unit: "g" };
   if (unit === "l" || unit === "ltr" || unit === "litre") return { value: Math.round(v * 1000), unit: "ml" };
   if (unit === "cl") return { value: v * 10, unit: "ml" };
+  if (unit === "pt" || unit.startsWith("pint")) return { value: Math.round(v * 568), unit: "ml" }; // UK pint: 568 ml
   return { value: v, unit: "ml" };
 }
 
@@ -155,24 +156,33 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
   const firstPriced = receiptLike && !columns ? rawLines.findIndex((l) => PRICE.test(l) && !TILL.test(l)) : 0;
   let seenFood = false;
   let ended = false;
+  let lastItem: InventoryItem | null = null; // the line above made this item; a dropped line clears it
 
   for (const [index, line] of rawLines.entries()) {
+    const above = lastItem;
+    lastItem = null;
     if (receiptLike && (index < firstPriced - (isItemWithoutPrice(rawLines, firstPriced) ? 1 : 0) || ended)) {
       dropped.push({ line, why: ended ? "footer" : "header" });
       continue;
     }
     if (receiptLike && /^(sub ?total|total|balance due)\b/i.test(line)) ended = /^total\b/i.test(line) || ended;
-    // "2 @ £0.45   £0.90" multiplies the line above
-    const repeat = line.match(/^(\d+)\s*@\s*£?\d+\.\d{2}/) ?? (receiptLike ? line.match(/^(\d)\s*[@©®0oO]\s*[£6€]?\s*\d+\.\d{2}\b/) : null);
-    if (repeat) {
-      const prev = items[items.length - 1];
-      if (prev) scale(prev, Number(repeat[1]));
+    // savings, discounts and refunds print a negative price
+    if (receiptLike && /-\s?£?\s?\d+\.\d{2}\s*[a-z]?$/i.test(line)) {
+      dropped.push({ line, why: "saving" });
       continue;
     }
-    // "0.860 kg @ £0.80/kg" weighs the line above
-    const weighed = line.match(/^(\d+(?:\.\d+)?)\s*kg\s*@/i);
+    // "2 @ £0.45", "2 x 0.95" or "0.95 x 2" multiplies the line above
+    const repeat =
+      line.match(/^(\d+)\s*[@x×]\s*£?\d+\.\d{2}/i) ??
+      (receiptLike ? line.match(/^(\d)\s*[@©®0oOxX×]\s*[£6€]?\s*\d+\.\d{2}\b/) ?? line.match(/^£?\d+\.\d{2}\s*[x×]\s*(\d{1,2})\b/i) : null);
+    if (repeat) {
+      if (above) scale(above, Number(repeat[1]));
+      continue;
+    }
+    // "0.860 kg @ £0.80/kg" or "0.709 kg x 0.80 GBP/kg" weighs the line above
+    const weighed = line.match(/^(\d+(?:\.\d+)?)\s*kg\s*[@x×]/i);
     if (weighed) {
-      const prev = items[items.length - 1];
+      const prev = above;
       if (prev) {
         const g = Math.round(Number(weighed[1]) * 1000);
         Object.assign(prev, { quantity: g, unit: "g", grams: g });
@@ -204,7 +214,7 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
 
     const { rest, qty, count } = parseQuantity(body);
     const { text: expanded, unknown } = expand(rest, receiptLike);
-    const hit = taught && FOOD_BY_ID[taught] ? { food: FOOD_BY_ID[taught], alias: "" } : matchFood(expanded);
+    const hit = taught && FOOD_BY_ID[taught] ? { food: FOOD_BY_ID[taught], alias: "" } : longer(matchFood(expanded), matchFood(rest)) ?? (receiptLike ? finishCutWord(expanded) : null);
     if (columns && !seenFood && !hit) {
       dropped.push({ line, why: "header" });
       continue;
@@ -222,7 +232,9 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
       raw: line,
       source,
     };
-    if (hit && item.grams == null && qty.unit === "each" && hit.food.unitGrams) item.grams = qty.quantity! * hit.food.unitGrams;
+    // a thing sold singly prints no size: one of it
+    if (hit && receiptLike && item.quantity == null && hit.food.unitGrams) Object.assign(item, { quantity: 1, unit: "each", grams: null });
+    if (hit && item.grams == null && item.unit === "each" && hit.food.unitGrams) item.grams = item.quantity! * hit.food.unitGrams;
     if (hit && item.quantity == null && hit.food.unitGrams && hit.food.unitName && source !== "receipt") {
       // typed "6 eggs": the leading count is the quantity
       if (count > 1) {
@@ -249,8 +261,23 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
       item.reason = `The pack size was hard to read. Check it is ${describeQty(item)}.`;
     }
     items.push(item);
+    lastItem = item;
   }
   return { items: mergeItems(items), dropped };
+}
+
+const longer = (a: ReturnType<typeof matchFood>, b: ReturnType<typeof matchFood>) => (a && b ? (b.alias.length > a.alias.length ? b : a) : a ?? b);
+
+/**
+ * Tills cut long names ("COTTAGE CHEES", "WHOLEWHEAT FUSILL"). If the last word
+ * starts a known word, and every way of finishing it gives the same food, use it.
+ */
+function finishCutWord(text: string): ReturnType<typeof matchFood> {
+  const words = text.trim().split(/\s+/);
+  const last = words.at(-1) ?? "";
+  if (last.length < 2 || vocab().has(last)) return null;
+  const hits = [...vocab()].filter((v) => v.length > last.length && v.startsWith(last)).map((v) => matchFood([...words.slice(0, -1), v].join(" "))).filter((h) => h != null);
+  return hits.length && hits.every((h) => h.food.id === hits[0].food.id) ? hits[0] : null;
 }
 
 /**

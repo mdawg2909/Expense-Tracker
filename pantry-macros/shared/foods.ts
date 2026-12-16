@@ -125,13 +125,26 @@ export function matchFood(phrase: string): { food: Food; alias: string } | null 
   // also try each word without a plural s ("thighs" finds "chicken thigh")
   const singular = p.replace(/([a-z]{3,})s(?= )/g, "$1");
   let best: { food: Food; alias: string } | null = null;
+  let bestScore = 0;
   for (const food of FOODS) {
     for (const alias of food.aliases) {
-      if ((p.includes(` ${alias} `) || singular.includes(` ${alias} `)) && (!best || alias.length > best.alias.length)) best = { food, alias };
+      // exact phrase, or with one extra word between its words ("turkey breast mince")
+      const exact = p.includes(` ${alias} `) || singular.includes(` ${alias} `);
+      const gapped = !exact && alias.includes(" ") && gappedPattern(alias).test(singular.replace(/ /g, "  "));
+      const score = exact ? 1000 + alias.length : gapped ? alias.length : 0; // any exact name beats a gapped one
+      if (score > bestScore) [best, bestScore] = [{ food, alias }, score];
     }
   }
   return best;
 }
+
+const GAPS = new Map<string, RegExp>();
+/** " turkey mince " also matches " turkey breast mince ", one word between each pair at most. */
+const gappedPattern = (alias: string) => {
+  let re = GAPS.get(alias);
+  if (!re) GAPS.set(alias, (re = new RegExp(` ${alias.split(" ").map((w) => w.replace(/s$/, "")).join("s?(?:  [a-z0-9%]+)?  ")}s? `)));
+  return re;
+};
 
 export function macrosFor(per100g: Macros, grams: number): Macros {
   const k = grams / 100;
