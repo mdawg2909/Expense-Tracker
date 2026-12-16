@@ -1,0 +1,27 @@
+[
+ {
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "dose",
+  "axes": "light/grotesk-sans/chromatic-green",
+  "hero": "none (app)",
+  "nav": "bottom tab bar, five sections",
+  "footer": "none (app)",
+  "imagery": "none; user photos only, deleted after reading",
+  "photos": [],
+  "entry": "recipes list under the macro readout",
+  "fingerprint": "tabbar|readout-panel|shelf-labels|bottom-sheets|plastic-controls|mono-quantities",
+  "sections": [
+   "recipes",
+   "pantry",
+   "scan",
+   "saved",
+   "shopping"
+  ],
+  "signature": "the macro readout: a nutrition-facts panel, energy set huge over heavy rules, tolerance bands per macro",
+  "waived": [],
+  "prompt": "Pantry Macros: mobile web app, receipts and pantry photos to recipes that hit macro targets",
+  "date": "2026-12-16",
+  "mode": "build"
+ }
+]
