@@ -1,6 +1,13 @@
-import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { handle } from "../server/handler";
 import { modelFromEnv } from "../server/models";
+
+// What this endpoint uses of Vercel's Node request and response. Typed here
+// rather than through @vercel/node, which pulls in vulnerable build tooling.
+interface VercelRequest { method?: string; body: unknown }
+interface VercelResponse {
+  setHeader(name: string, value: string): unknown;
+  status(code: number): { json(body: unknown): unknown };
+}
 
 // The one serverless endpoint. Keys live in the environment, never the client.
 export default async function pantry(req: VercelRequest, res: VercelResponse) {

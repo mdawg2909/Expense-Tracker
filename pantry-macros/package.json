@@ -31,7 +31,6 @@
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
-    "@vercel/node": "^41.0.0",
     "axe-core": "^4.14.1",
     "fast-check": "^4.11.0",
     "jpeg-js": "^0.4.4",
@@ -40,5 +39,8 @@
     "vitest": "^5.1.2"
   },
   "type": "module",
-  "private": true
+  "private": true,
+  "overrides": {
+    "css-what": "^8.1.0"
+  }
 }
