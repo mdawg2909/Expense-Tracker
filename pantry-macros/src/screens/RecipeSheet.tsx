@@ -52,7 +52,10 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
           {r.ingredients.map((i) => (
             <li key={i.name}>
               <span class="ingredients__qty">{grams(i.grams * servings)}</span>
-              <span class="ingredients__name">{i.name}</span>
+              <span class="ingredients__name">
+                {i.name}
+                {i.cookedGrams && <span class="ingredients__cooked num">≈ {grams(i.cookedGrams * servings)} cooked</span>}
+              </span>
               {i.extra && <span class="tag tag--buy">Buy</span>}
               {i.staple && <span class="tag">Staple</span>}
             </li>
@@ -75,7 +78,7 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
         </ol>
         <details class="sources">
           <summary>Where the numbers come from</summary>
-          <p>Estimates per 100 g, scaled to each weight. Weights are raw unless stated.</p>
+          <p>Estimates per 100 g from the UK food tables (CoFID 2021) or US FoodData Central, scaled to each weight. Weights are raw; the cooked weight is worked out from the same tables, so you can weigh food after cooking.</p>
           <ul role="list">
             {r.ingredients.map((i) => (
               <li key={i.name}>
@@ -196,6 +199,7 @@ function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void
         {r.ingredients.map((i) => (
           <li key={i.name}>
             <span class="ingredients__qty">{grams(i.grams * props.servings)}</span> {i.name}
+            {i.cookedGrams && <span class="ingredients__cooked num">≈ {grams(i.cookedGrams * props.servings)} cooked</span>}
           </li>
         ))}
       </ul>

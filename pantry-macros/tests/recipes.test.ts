@@ -42,7 +42,7 @@ describe("recipes from the fixture receipt", () => {
     for (const r of recipes) {
       const sum = r.ingredients.reduce((acc, i) => addMacros(acc, macrosFor(i.per100g, i.grams)), ZERO);
       expect(sum.kcal).toBeCloseTo(r.perServing.kcal, 6);
-      expect(r.ingredients.every((i) => i.nutritionSource.startsWith("USDA"))).toBe(true);
+      expect(r.ingredients.every((i) => /^(CoFID 2021|FDC SR Legacy) \S+: /.test(i.nutritionSource))).toBe(true);
     }
   });
 

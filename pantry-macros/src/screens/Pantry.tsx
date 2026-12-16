@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { FOOD_BY_ID, FOODS, matchFood } from "../../shared/foods";
+import { FOOD_BY_ID, FOODS, matchFood, sourceLabel } from "../../shared/foods";
 import { describeQty } from "../../shared/receipt";
 import type { InventoryItem, Unit } from "../../shared/types";
 import { uid, update, useStore } from "../store";
@@ -153,7 +153,7 @@ function EditSheet(props: { item: InventoryItem | null; onClose: () => void }) {
         <input class="input" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} autoComplete="off" data-autofocus />
       </label>
       <p class="note" aria-live="polite">
-        {hit ? `Nutrition from USDA: ${hit.food.usda}.` : it.nutritionSource ? `Nutrition from ${it.nutritionSource}.` : "Not in the nutrition table yet, so recipes will not use it. Try a plainer name, such as “chicken thighs”."}
+        {hit ? `Nutrition estimate from ${sourceLabel(hit.food)}.` : it.nutritionSource ? `Nutrition from ${it.nutritionSource}.` : "Not in the nutrition table yet, so recipes will not use it. Try a plainer name, such as “chicken thighs”."}
       </p>
       <div class="field-row">
         <label class="field">

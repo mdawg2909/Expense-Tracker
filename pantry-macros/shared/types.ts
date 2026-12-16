@@ -22,7 +22,8 @@ export interface Target extends Macros {}
 export interface RecipeIngredient {
   foodId: string | null;
   name: string;
-  grams: number; // per serving
+  grams: number; // per serving, raw
+  cookedGrams?: number; // per serving once cooked, where the food has a cooked weight
   fromInventory: boolean;
   staple: boolean;
   extra: boolean; // has to be bought

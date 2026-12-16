@@ -1,4 +1,4 @@
-import { FOOD_BY_ID, matchFood } from "../shared/foods";
+import { FOOD_BY_ID, matchFood, sourceLabel } from "../shared/foods";
 import { parseLines } from "../shared/receipt";
 import { finishRecipe, rank, suggestRecipes, type DraftIngredient } from "../shared/recipes";
 import { PantryRequest, RecipeIdeas, RecipeIdeasJsonSchema, ScanOutput, ScanOutputJsonSchema, RecipesRequest, type ApiError } from "../shared/schemas";
@@ -106,17 +106,12 @@ async function scan(req: Extract<z.infer<typeof PantryRequest>, { action: "scan"
   return { status: 200, body: { items, dropped: out.items.filter((i) => !i.is_food).map((i) => ({ line: i.raw_text, why: "not food" })), kind: out.kind, via: "vision" } };
 }
 
-/** Items the bundled table does not know get live USDA / Open Food Facts values. */
+/** Items the bundled table does not know get live FoodData Central / Open Food Facts values. */
 async function attachNutrition(items: InventoryItem[], deps: Deps) {
   await Promise.all(
     items.map(async (it) => {
-      if (it.foodId) {
-        if (deps.fdcKey) {
-          const live = await lookupNutrition(FOOD_BY_ID[it.foodId].usda, { fdcKey: deps.fdcKey, fetch: deps.fetch });
-          if (live?.source.startsWith("USDA")) Object.assign(it, { per100g: live.per100g, nutritionSource: live.source });
-        }
-        return;
-      }
+      // foods in the bundled table keep its traceable source row; only unknown foods are looked up
+      if (it.foodId) return;
       const hit = await lookupNutrition(it.name, { fdcKey: deps.fdcKey, fetch: deps.fetch });
       if (hit) Object.assign(it, { per100g: hit.per100g, nutritionSource: hit.source });
     }),
@@ -192,7 +187,7 @@ async function recipes(req: RecipesReq, deps: Deps): Promise<Result> {
       const hit = matchFood(ing.name);
       const inv = inventory.find((i) => (hit && i.foodId === hit.food.id) || i.name.toLowerCase() === ing.name.toLowerCase());
       let per100g = inv?.per100g ?? (hit ? hit.food.per100g : undefined);
-      let source = inv?.per100g ? "Live lookup" : hit ? `USDA: ${hit.food.usda}` : "";
+      let source = inv?.per100g ? "Live lookup" : hit ? sourceLabel(hit.food) : "";
       if (!per100g) {
         const live = await lookupNutrition(ing.name, { fdcKey: deps.fdcKey, fetch: deps.fetch });
         if (!live) {

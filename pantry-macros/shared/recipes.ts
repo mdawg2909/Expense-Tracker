@@ -1,4 +1,4 @@
-import { FOOD_BY_ID, macrosFor, addMacros, type Macros, ZERO } from "./foods";
+import { FOOD_BY_ID, macrosFor, addMacros, sourceLabel, type Macros, ZERO } from "./foods";
 import { fitGrams, type FitVar } from "./fit";
 import { fitAgainst } from "./macros";
 import type { InventoryItem, Recipe, RecipeIngredient, RecipeStep } from "./types";
@@ -298,12 +298,12 @@ function resolver(input: EngineInput) {
     for (const id of ids) {
       const it = inv.get(id);
       const food = FOOD_BY_ID[id];
-      if (it && food) return { foodId: id, name: food.name, per100g: it.per100g ?? food.per100g, source: it.nutritionSource ?? `USDA: ${food.usda}`, fromInventory: true, staple: false, extra: false, available: it.grams };
-      if (input.staples.includes(id) && food) return { foodId: id, name: food.name, per100g: food.per100g, source: `USDA: ${food.usda}`, fromInventory: false, staple: true, extra: false, available: null };
+      if (it && food) return { foodId: id, name: food.name, per100g: it.per100g ?? food.per100g, source: it.nutritionSource ?? sourceLabel(food), fromInventory: true, staple: false, extra: false, available: it.grams };
+      if (input.staples.includes(id) && food) return { foodId: id, name: food.name, per100g: food.per100g, source: sourceLabel(food), fromInventory: false, staple: true, extra: false, available: null };
     }
     if (!allowBuy) return null;
     const food = FOOD_BY_ID[ids[0]];
-    return food ? { foodId: food.id, name: food.name, per100g: food.per100g, source: `USDA: ${food.usda}`, fromInventory: false, staple: false, extra: true, available: null } : null;
+    return food ? { foodId: food.id, name: food.name, per100g: food.per100g, source: sourceLabel(food), fromInventory: false, staple: false, extra: true, available: null } : null;
   };
 }
 
@@ -371,7 +371,12 @@ export function finishRecipe(
 
   const ingredients: RecipeIngredient[] = draft
     .filter((d) => d.grams > 0)
-    .map((d) => ({ foodId: d.foodId, name: d.name, grams: d.grams, fromInventory: d.fromInventory, staple: d.staple, extra: d.extra, per100g: d.per100g, nutritionSource: d.source }));
+    .map((d) => {
+      const ing: RecipeIngredient = { foodId: d.foodId, name: d.name, grams: d.grams, fromInventory: d.fromInventory, staple: d.staple, extra: d.extra, per100g: d.per100g, nutritionSource: d.source };
+      const y = d.foodId ? FOOD_BY_ID[d.foodId]?.cookedYield : undefined;
+      if (y) ing.cookedGrams = cookedWeight(d.grams, y);
+      return ing;
+    });
   const perServing = ingredients.reduce((acc, d) => addMacros(acc, macrosFor(d.per100g, d.grams)), ZERO);
   return {
     ...meta,
@@ -382,6 +387,9 @@ export function finishRecipe(
     extras: ingredients.filter((d) => d.extra).map((d) => d.name),
   };
 }
+
+/** Cooked weight to the nearest 5 g, to weigh against once it is cooked. */
+export const cookedWeight = (rawGrams: number, cookedYield: number) => Math.round((rawGrams * cookedYield) / 5) * 5;
 
 export function rank(recipes: Recipe[]): Recipe[] {
   return recipes.sort((a, b) => Number(b.fit.within) - Number(a.fit.within) || a.extras.length - b.extras.length || a.fit.worstPct - b.fit.worstPct);
