@@ -1,4 +1,5 @@
-import { mergeItems, parseLines } from "../shared/receipt";
+import { mergeItems, parseLines, type ParseResult } from "../shared/receipt";
+import { getLearned } from "./learned";
 import type { InventoryItem } from "../shared/types";
 import { ApiFailure, scanPhoto, scanText, serverStatus, type ScanResponse } from "./api";
 import { ocrFirstUse, readText } from "./ocr";
@@ -97,12 +98,9 @@ async function readJob(id: string) {
     } catch {
       /* the reader could not load (offline on first use): try the server */
     }
-    const local = text ? parseLines(text, "receipt") : null;
+    const local = text ? parseLines(text, "receipt", getLearned()) : null;
     if (local && local.items.some((i) => i.foodId)) {
-      setJob(id, { detail: "Adding nutrition…" });
-      const res = await scanText(text).catch(() => ({ ...local, kind: "receipt", via: "parser" }));
-      // a photo's lines are always receipt lines, even when few have prices
-      await done(res.items.length ? { ...res, items: res.items.map((i) => ({ ...i, source: "receipt" as const })) } : { ...local, kind: "receipt", via: "parser" });
+      await done({ ...(await withLiveNutrition(local)), kind: "receipt", via: "parser" });
       return;
     }
     // 2. Only if this server has an AI: a fridge or ingredients photo
@@ -128,16 +126,27 @@ export async function removeJob(id: string) {
   update((s) => ({ photos: s.photos.filter((p) => p.id !== id) }));
 }
 
-/** Typed lists work offline: the server adds live nutrition when it can. */
-export async function submitText(text: string): Promise<string | null> {
+/**
+ * The phone's reading is the answer: it knows your corrections. The server is
+ * asked only for nutrition of the lines the bundled tables do not know.
+ */
+async function withLiveNutrition(local: ParseResult): Promise<ParseResult> {
+  const unknown = local.items.filter((i) => !i.foodId && i.raw);
+  if (!unknown.length) return local;
   try {
-    addToReview(await scanText(text));
-    return null;
-  } catch (e) {
-    const local = parseLines(text, /£\d/.test(text) ? "receipt" : "typed");
-    addToReview({ ...local, kind: "list", via: "parser" });
-    return e instanceof ApiFailure && e.code === "offline" ? "Read on the phone while offline. Nutrition comes from the bundled USDA table." : null;
+    const res = await scanText(unknown.map((i) => i.raw).join("\n"));
+    const byRaw = new Map(res.items.filter((i) => i.per100g).map((i) => [i.raw, i]));
+    return { ...local, items: local.items.map((i) => (i.raw && byRaw.get(i.raw) ? { ...i, per100g: byRaw.get(i.raw)!.per100g, nutritionSource: byRaw.get(i.raw)!.nutritionSource } : i)) };
+  } catch {
+    return local; // offline or no server: the bundled tables cover the rest
   }
+}
+
+/** Typed lists work offline: the server adds live nutrition for foods the tables lack. */
+export async function submitText(text: string): Promise<string | null> {
+  const local = parseLines(text, /£\d/.test(text) ? "receipt" : "typed", getLearned());
+  addToReview({ ...(await withLiveNutrition(local)), kind: "list", via: "parser" });
+  return null;
 }
 
 export function confirmReview() {

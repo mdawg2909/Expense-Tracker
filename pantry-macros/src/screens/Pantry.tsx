@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { FOOD_BY_ID, FOODS, matchFood, sourceLabel } from "../../shared/foods";
+import { remember } from "../learned";
 import { describeQty } from "../../shared/receipt";
 import type { InventoryItem, Unit } from "../../shared/types";
 import { uid, update, useStore } from "../store";
@@ -122,6 +123,8 @@ function EditSheet(props: { item: InventoryItem | null; onClose: () => void }) {
     const g = q == null ? null : unit === "each" ? (food?.unitGrams ? q * food.unitGrams : null) : q;
     const next: InventoryItem = { ...it!, id: it!.id || uid(), name: name.trim() || it!.name, foodId: food?.id ?? null, quantity: q, unit, grams: g, uncertain: false, reason: undefined };
     update((s) => ({ inventory: it!.id ? s.inventory.map((x) => (x.id === it!.id ? next : x)) : [...s.inventory, next] }));
+    // a receipt line you named or confirmed is read the same way next time
+    if (it!.raw && it!.source === "receipt" && food && (food.id !== it!.foodId || it!.uncertain)) remember(it!.raw, food.id);
     props.onClose();
   }
   function remove() {

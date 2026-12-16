@@ -117,6 +117,20 @@ function expand(text: string, ocr = false): { text: string; unknown: string[] } 
 
 const title = (s: string) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
+/** What you taught the app on this device: a line's key to a food id, or "not-food". */
+export type Learned = Record<string, string>;
+export const NOT_FOOD = "not-food";
+
+/** A receipt line without its price, pack size or numbers, so the same product matches on any visit. */
+export function lineKey(line: string): string {
+  return line
+    .toLowerCase()
+    .replace(/-?£?\s?\d+\.\d{2}(\s+[a-z])?\s*$/g, " ")
+    .replace(/\b\d+(\.\d+)?\s*(x\s*\d+(\.\d+)?\s*)?(kg|g|ml|cl|l|ltr|litre|pt|pints?|pk|pack)\b/g, " ")
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+}
+
 export interface ParseResult {
   items: InventoryItem[];
   dropped: { line: string; why: string }[];
@@ -126,7 +140,7 @@ export interface ParseResult {
  * Turn receipt text or a typed list into inventory items. Deterministic, so it
  * runs offline, in tests, and as the server's normaliser for LLM output.
  */
-export function parseLines(input: string, source: InventoryItem["source"] = "receipt"): ParseResult {
+export function parseLines(input: string, source: InventoryItem["source"] = "receipt", learned: Learned = {}): ParseResult {
   const byLine = input.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const receiptLike = byLine.filter((l) => PRICE.test(l)).length >= 3;
   // typed lists may be comma separated; receipts never are
@@ -177,7 +191,12 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
     if (!body) continue;
     const ocr = receiptLike ? fixOcrSize(body) : { text: body, odd: false };
     body = ocr.text;
-    const nonFood = NON_FOOD.find((w) => new RegExp(`\\b${w}\\b`, "i").test(expand(body).text) || new RegExp(`\\b${w}\\b`, "i").test(lower));
+    const taught = learned[lineKey(line)];
+    if (taught === NOT_FOOD) {
+      dropped.push({ line, why: "you said not food" });
+      continue;
+    }
+    const nonFood = !taught && NON_FOOD.find((w) => new RegExp(`\\b${w}\\b`, "i").test(expand(body).text) || new RegExp(`\\b${w}\\b`, "i").test(lower));
     if (nonFood) {
       dropped.push({ line, why: "not food" });
       continue;
@@ -185,7 +204,7 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
 
     const { rest, qty, count } = parseQuantity(body);
     const { text: expanded, unknown } = expand(rest, receiptLike);
-    const hit = matchFood(expanded);
+    const hit = taught && FOOD_BY_ID[taught] ? { food: FOOD_BY_ID[taught], alias: "" } : matchFood(expanded);
     if (columns && !seenFood && !hit) {
       dropped.push({ line, why: "header" });
       continue;
@@ -216,7 +235,7 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
     if (!hit) {
       item.uncertain = true;
       item.reason = "Not recognised. Type what it is, or remove it.";
-    } else if (unknown.length) {
+    } else if (unknown.length && !taught) {
       item.uncertain = true;
       item.reason = `Guessed from "${unknown.join(" ").toUpperCase()}". Check it is ${hit.food.name.toLowerCase()}.`;
     } else if (item.grams == null && source === "receipt") {
