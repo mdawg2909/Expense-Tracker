@@ -12,7 +12,8 @@
     "find-ai": "tsx server/find-ai.ts",
     "predev": "node scripts/ocr-assets.mjs",
     "prebuild": "node scripts/ocr-assets.mjs",
-    "build:artifact": "tsc -p . && vite build --mode artifact && node scripts/artifact.mjs"
+    "build:artifact": "tsc -p . && vite build --mode artifact && node scripts/artifact.mjs",
+    "eval": "tsx eval/run.ts"
   },
   "keywords": [],
   "author": "",
