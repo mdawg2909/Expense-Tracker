@@ -4,7 +4,7 @@
  *   T3  taps from opening the app to a chosen recipe
  *   T5  no sideways overflow, inputs >= 16 px, zero axe-core violations, at 390x844 and 430x932,
  *       light and dark, normal and 200% text
- * Usage: PLAYWRIGHT_BROWSERS_PATH=... node eval/measure-ui.mjs [baseUrl] [outDir] [--engine webkit|chromium]
+ * Usage: PLAYWRIGHT_BROWSERS_PATH=... node eval/measure-ui.mjs [baseUrl] [outDir] [--engine webkit|chromium] [--t5-only]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { layoutProblems } from "../tests/e2e/layout.mjs";
@@ -30,7 +30,7 @@ const context = (w, h, scheme) =>
   browser.newContext({ ...iphone, viewport: { width: w, height: h }, screen: { width: w, height: h }, colorScheme: scheme, ...(engine === "chromium" ? { isMobile: true } : {}) });
 
 // ---------------------------------------------------------------- T1 and T3
-{
+if (!argv.includes("--t5-only")) {
   // Private Browsing: an ephemeral context, as Safari's private mode is. Does a photo even get stored?
   {
     const ctx = await context(390, 844, "light");

@@ -114,7 +114,12 @@ export function readTab(): Tab {
 export function useTab(): [Tab, (t: Tab) => void] {
   const [tab, set] = useState<Tab>(readTab());
   useEffect(() => {
-    const on = () => set(readTab());
+    // a different tab starts at its top; a hash change within the same tab keeps its place
+    const on = () => set((was) => {
+      const now = readTab();
+      if (now !== was) scrollTo(0, 0);
+      return now;
+    });
     addEventListener("hashchange", on);
     return () => removeEventListener("hashchange", on);
   }, []);

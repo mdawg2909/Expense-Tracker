@@ -178,9 +178,11 @@ export function ScanScreen() {
             class="btn btn--primary btn--wide"
             disabled={!text.trim()}
             onClick={async () => {
-              setTyping(false);
-              const r = await submitText(text);
+              // clear first: the lookup can be slow, and a list typed meanwhile must survive it
+              const list = text;
               setText("");
+              setTyping(false);
+              const r = await submitText(list);
               setNotice(
                 r.added || r.check
                   ? null

@@ -30,6 +30,7 @@ for (const [w, h] of sizes) {
       const ctx = await ctxFor(w, h, scheme, { reducedMotion: text === 200 ? "reduce" : "no-preference" });
       const page = await ctx.newPage();
       const tag = `${w}-${scheme}-${text}%`;
+      console.error(`pass ${tag}`);
       page.on("pageerror", (e) => failures.push(`${tag}: page error ${e.message}`));
       if (text !== 100) await page.addInitScript((t) => document.addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = `${t}%`)), text);
       await page.goto(base + "/");
@@ -49,6 +50,8 @@ for (const [w, h] of sizes) {
 
       // Tap 1: type a list. Paste the receipt; sure items go straight in and Recipes opens.
       await page.getByRole("button", { name: "Type a list" }).click();
+      // the sheet puts the cursor in the box, so typing starts at once
+      await page.waitForFunction(() => document.activeElement?.tagName === "TEXTAREA", null, { timeout: 2000 }).catch(() => failures.push(`${tag}: the list box is not focused when the sheet opens`));
       await page.locator("textarea").fill(receipt);
       await check("type sheet");
       await page.getByRole("button", { name: "Add to pantry" }).click();
@@ -83,6 +86,11 @@ for (const [w, h] of sizes) {
       await check("targets");
       await page.getByRole("button", { name: "Done" }).click();
 
+      // a new tab starts at its top, not at the last tab's scroll position
+      await page.waitForFunction(() => (scrollTo(0, 400), scrollY > 300));
+      await page.getByRole("link", { name: /^Pantry/ }).click();
+      await page.getByRole("heading", { name: "Pantry", level: 1 }).waitFor();
+      if (await page.evaluate(() => scrollY) > 0) failures.push(`${tag}: Pantry opened part way down the page`);
       await page.goto(base + "/#scan");
       await page.getByRole("heading", { name: "Check" }).waitFor();
       await shoot("6-scan-check");
@@ -118,6 +126,19 @@ for (const [w, h] of sizes) {
   const again = await state(page);
   if (again.check.length !== 0) failures.push("a line marked not food came back to be checked");
   if (again.inventory.length !== 18) failures.push(`the second scan added ${again.inventory.length} items, expected 18`);
+  // a slow nutrition lookup must not wipe a list typed meanwhile
+  await page.route("**/api/pantry", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await page.goto(base + "/#scan");
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill("MYSTERY ITEM 1.00\nchicken breast 500g");
+  await page.getByRole("button", { name: "Add to pantry" }).click();
+  // straight back in, no reload: the first list is still being looked up
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill("6 eggs");
+  await page.waitForTimeout(2500);
+  if ((await page.locator("textarea").inputValue()) !== "6 eggs") failures.push("a list typed while the last one was still being added was wiped");
+  await page.getByRole("button", { name: "Close" }).last().click();
+  await page.unroute("**/api/pantry");
   // removing from the pantry is undone the same way
   await page.goto(base + "/#pantry");
   await page.getByRole("button", { name: /^Chicken breast/ }).click();

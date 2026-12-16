@@ -55,7 +55,9 @@ function maybeOpenRecipes() {
   const stuck = s.photos.some((p) => p.status === "failed" || p.status === "blurry");
   // An empty address shows Scan while the pantry is empty, so it counts as being on Scan.
   const on = location.hash.replace("#", "").split("/")[0];
-  if (session?.added && !stuck && (on === "" || on === "scan")) location.hash = "recipes";
+  // never pull the page out from under an open sheet: someone is typing or fixing a line
+  const busy = !!document.querySelector(".sheet-layer");
+  if (session?.added && !stuck && !busy && (on === "" || on === "scan")) location.hash = "recipes";
 }
 
 export async function addFiles(files: FileList | File[]) {

@@ -26,7 +26,10 @@ export function Sheet(props: { open: boolean; title: string; onClose: () => void
   useEffect(() => {
     if (!props.open) return;
     opener.current = document.activeElement;
-    ref.current?.querySelector<HTMLElement>("[data-autofocus], h2")?.focus();
+    // a field marked data-autofocus wins; otherwise the title, so a screen reader starts at the top.
+    // Never move focus that is already inside the sheet: it would take typing away mid-word.
+    const sheet = ref.current;
+    if (sheet && !sheet.contains(document.activeElement)) (sheet.querySelector<HTMLElement>("[data-autofocus]") ?? sheet.querySelector<HTMLElement>("h2"))?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
     addEventListener("keydown", onKey);
     document.documentElement.classList.add("has-sheet");
