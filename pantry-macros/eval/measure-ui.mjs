@@ -151,7 +151,7 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
       await shot("4-recipe");
       for (const t of ["pantry", "saved", "shop"]) {
         await page.goto(base + `/#${t}`);
-        await page.waitForTimeout(150);
+        await page.waitForTimeout(500); // past the tab colour transition
         await check(page, tag, t);
         await shot(`5-${t}`);
       }

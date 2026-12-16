@@ -19,7 +19,8 @@ interface Template {
   summary: string;
   minutes: number;
   slots: Slot[];
-  steps: (name: (i: number) => string) => RecipeStep[];
+  /** Written from the fitted recipe: name(i) is "" for a slot that dropped out or was fitted to 0 g. */
+  steps: (name: (i: number) => string) => (RecipeStep | false)[];
 }
 
 const PROTEIN_POULTRY = ["chicken-breast", "chicken-thigh", "turkey-mince"];
@@ -29,6 +30,13 @@ const PASTA = ["wholewheat-pasta", "pasta"];
 const OIL = ["olive-oil", "butter"];
 const lc = (s: string) => s;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "a", "a and b", "a, b and c", skipping blanks. */
+const join = (xs: (string | false)[]) => {
+  const a = xs.filter((x): x is string => !!x);
+  return a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`;
+};
+const inOil = (oil: string) => (oil ? "in the oil" : "in a non-stick pan");
+const grated = (cheese: string) => `${/feta/.test(cheese) ? "crumbled" : "grated"} ${cheese}`;
 
 /** Kitchen names for titles and steps: "beef mince", not "Lean beef mince 5%". */
 const SHORT: Record<string, string> = {
@@ -57,9 +65,9 @@ export const TEMPLATES: Template[] = [
     ],
     steps: (n) => [
       { text: `Rinse the ${lc(n(1))} and simmer in twice its volume of salted water.`, minutes: 12 },
-      { text: `Season the ${lc(n(0))} with the spices and salt. Fry in the oil over medium-high heat, turning once.`, minutes: 12 },
-      { text: `Add the ${lc(n(2))} and the garlic with a splash of water. Cover and steam.`, minutes: 4 },
-      { text: "Rest the meat, slice it, and serve everything over the rice." },
+      { text: `Season the ${lc(n(0))} with the spices and salt. Fry ${inOil(n(3))} over medium-high heat, turning once.`, minutes: 12 },
+      { text: `Add the ${join([n(2), n(4) && "the garlic"])} with a splash of water. Cover and steam.`, minutes: 4 },
+      { text: `Rest the meat, slice it, and serve everything over the ${n(1)}.` },
     ],
   },
   {
@@ -79,11 +87,11 @@ export const TEMPLATES: Template[] = [
       { any: ["salt"], grams: 1 },
     ],
     steps: (n) => [
-      { text: `Soften the chopped ${lc(n(3))} in the oil.`, minutes: 5 },
+      { text: `Soften the chopped ${join([n(3), n(6)])} ${inOil(n(5))}.`, minutes: 5 },
       { text: `Add the ${lc(n(0))} and brown it, breaking it up. Stir in the spices for a minute.`, minutes: 6 },
-      { text: `Add the ${lc(n(2))} and drained ${lc(n(1))}. Simmer, stirring now and then.`, minutes: 20 },
+      { text: `Add the ${join([n(2), n(1) && `drained ${n(1)}`])}. Simmer, stirring now and then.`, minutes: 20 },
       { text: `Meanwhile cook the ${lc(n(4))} in salted water.`, minutes: 12 },
-      { text: "Season to taste and serve the chilli over the rice." },
+      { text: `Season to taste and serve the chilli over the ${n(4)}.` },
     ],
   },
   {
@@ -103,10 +111,10 @@ export const TEMPLATES: Template[] = [
       { any: ["salt"], grams: 1 },
     ],
     steps: (n) => [
-      { text: `Soften the diced ${lc(n(3))} in the oil, then brown the ${lc(n(0))}.`, minutes: 8 },
+      { text: `Soften the diced ${lc(n(3))} ${inOil(n(6))}, then brown the ${lc(n(0))}.`, minutes: 8 },
       { text: `Add the ${lc(n(2))} and herbs and simmer.`, minutes: 15 },
       { text: `Boil the ${lc(n(1))} in salted water until just tender.`, minutes: 11 },
-      { text: "Stir the spinach into the sauce until it wilts, toss with the pasta, and grate the cheese over." },
+      { text: `${n(4) ? `Stir the ${n(4)} into the sauce until it wilts, then toss` : "Toss the sauce"} with the pasta${n(5) ? ` and scatter the ${grated(n(5))} over` : ""}.` },
     ],
   },
   {
@@ -127,8 +135,8 @@ export const TEMPLATES: Template[] = [
     steps: (n) => [
       { text: "Heat the oven to 200°C (180°C fan)." },
       { text: `Boil the ${lc(n(1))} for 2 minutes less than the packet says.`, minutes: 9 },
-      { text: `Mix the drained pasta with the ${lc(n(2))}, ${lc(n(4))}, onion and flaked ${lc(n(0))}.` },
-      { text: "Tip into a dish, scatter the grated cheese over and bake until bubbling.", minutes: 18 },
+      { text: `Mix the drained pasta with ${join([`the ${n(2)}`, n(4), n(5) && `diced ${n(5)}`, n(6) && "the oil", `flaked ${n(0)}`])}.` },
+      { text: `Tip into a dish${n(3) ? `, scatter the ${grated(n(3))} over` : ""} and bake until bubbling.`, minutes: 18 },
     ],
   },
   {
@@ -147,14 +155,14 @@ export const TEMPLATES: Template[] = [
     ],
     steps: (n) => [
       { text: "Heat the oven to 220°C (200°C fan)." },
-      { text: `Cut the ${lc(n(1))} into wedges and the onion into eighths. Toss with half the oil and the spices and roast.`, minutes: 15 },
-      { text: `Add the ${lc(n(0))} and ${lc(n(3))}, drizzle with the rest of the oil and roast until the chicken is cooked through.`, minutes: 20 },
+      { text: `Cut the ${lc(n(1))} into wedges and the ${n(2)} into eighths. Toss with ${n(4) ? "half the oil" : "a splash of water"} and the spices and roast.`, minutes: 15 },
+      { text: `Add the ${lc(n(0))} and ${lc(n(3))}${n(4) ? ", drizzle with the rest of the oil" : ""} and roast until the ${n(0)} is cooked through.`, minutes: 20 },
       { text: "Rest for 3 minutes before serving.", minutes: 3 },
     ],
   },
   {
     id: "egg-fried-rice",
-    title: (n) => `${n(2)} and pea egg-fried rice`,
+    title: (n) => `${n(2) ? `${n(2)} and pea` : "pea"} egg-fried ${n(0)}`,
     summary: "Best with yesterday's rice; fresh rice works if you spread it out to steam dry.",
     minutes: 20,
     slots: [
@@ -168,14 +176,14 @@ export const TEMPLATES: Template[] = [
     ],
     steps: (n) => [
       { text: `Cook the ${lc(n(0))} and spread it on a plate to cool.`, minutes: 12 },
-      { text: `Fry the diced ${lc(n(2))} and onion in the oil over high heat.`, minutes: 6 },
-      { text: "Add the rice and peas and fry, pressing them against the pan.", minutes: 4 },
-      { text: "Push to one side, scramble the eggs in the gap, then stir together with the soy sauce." },
+      { text: `Fry the ${join([n(2) && `diced ${n(2)}`, n(4)])} ${inOil(n(6))} over high heat.`, minutes: 6 },
+      { text: `Add the ${n(0)} and ${n(3)} and fry, pressing them against the pan.`, minutes: 4 },
+      { text: `Push to one side, scramble the eggs in the gap, then stir together${n(5) ? " with the soy sauce" : ""}.` },
     ],
   },
   {
     id: "overnight-oats",
-    title: (n) => `${n(1).includes("yoghurt") ? "protein " : ""}overnight oats with ${n(3)}`,
+    title: (n) => `${n(1).includes("yoghurt") ? "protein " : ""}overnight oats${n(3) ? ` with ${n(3)}` : ""}`,
     summary: "Made the night before, eaten cold from the jar.",
     minutes: 5,
     slots: [
@@ -187,9 +195,9 @@ export const TEMPLATES: Template[] = [
       { any: ["honey"], grams: 10, min: 0, max: 20, optional: true },
     ],
     steps: (n) => [
-      { text: `Stir the ${lc(n(0))}, ${lc(n(1))} and ${lc(n(2))} together in a jar.` },
+      { text: `Stir the ${join([n(0), n(1), n(2)])} together in a jar.` },
       { text: "Cover and chill overnight, or for at least 4 hours." },
-      { text: `Top with the sliced ${lc(n(3))} and the peanut butter.` },
+      !!(n(3) || n(4) || n(5)) && { text: `Top with ${join([n(3) && `${/berr/.test(n(3)) ? "the" : "the sliced"} ${n(3)}`, n(4) && "the peanut butter", n(5) && "a drizzle of honey"])}.` },
     ],
   },
   {
@@ -209,9 +217,9 @@ export const TEMPLATES: Template[] = [
     ],
     steps: (n) => [
       { text: `Boil the ${lc(n(1))} in salted water.`, minutes: 11 },
-      { text: `Slice the ${lc(n(0))} and fry in the oil until golden.`, minutes: 8 },
-      { text: `Add the garlic and ${lc(n(2))} and simmer.`, minutes: 5 },
-      { text: "Stir in the spinach and drained pasta, and finish with the grated cheese." },
+      { text: `Slice the ${lc(n(0))} and fry ${inOil(n(5))} until golden.`, minutes: 8 },
+      { text: `Add the ${join([n(6) && "garlic", n(2)])} and simmer.`, minutes: 5 },
+      { text: `Stir in the ${n(3)} and drained pasta${n(4) ? `, and finish with the ${grated(n(4))}` : ""}.` },
     ],
   },
   {
@@ -230,10 +238,10 @@ export const TEMPLATES: Template[] = [
       { any: ["salt"], grams: 1 },
     ],
     steps: (n) => [
-      { text: `Dice the ${lc(n(1))} small and fry in the oil, covered, stirring now and then.`, minutes: 12 },
+      { text: `Dice the ${lc(n(1))} small and fry ${inOil(n(5))}, covered, stirring now and then.`, minutes: 12 },
       { text: `Push aside and brown the ${lc(n(0))} with the onion and spices.`, minutes: 8 },
       { text: `Stir in the ${lc(n(2))} and heat through.`, minutes: 3 },
-      { text: "Make a dip for each egg, crack them in, cover and cook until set.", minutes: 4 },
+      !!n(4) && { text: "Make a dip for each egg, crack them in, cover and cook until set.", minutes: 4 },
     ],
   },
   {
@@ -252,13 +260,13 @@ export const TEMPLATES: Template[] = [
     steps: (n) => [
       { text: "Heat the oven to 200°C (180°C fan)." },
       { text: `Cook the ${lc(n(1))}.`, minutes: 12 },
-      { text: `Roast the ${lc(n(0))} on the ${lc(n(2))} with the oil and salt.`, minutes: 12 },
-      { text: "Squeeze the lemon over and serve." },
+      { text: `Roast the ${lc(n(0))} on the ${lc(n(2))} with ${n(3) ? "the oil and salt" : "the salt"}.`, minutes: 12 },
+      { text: n(4) ? "Squeeze the lemon over and serve." : "Serve straight away." },
     ],
   },
   {
     id: "chickpea-curry",
-    title: (n) => `${n(0)} and ${n(2)} curry with ${n(4)}`,
+    title: (n) => `${n(0)} and ${n(2)} curry${n(4) ? ` with ${n(4)}` : ""}`,
     summary: "Spiced tomato curry, yoghurt stirred through off the heat.",
     minutes: 30,
     slots: [
@@ -272,10 +280,10 @@ export const TEMPLATES: Template[] = [
       { any: ["spices"], grams: 5 },
     ],
     steps: (n) => [
-      { text: `Cook the ${lc(n(4))}.`, minutes: 12 },
-      { text: "Soften the onion in the oil, then fry the spices for a minute.", minutes: 6 },
+      !!n(4) && { text: `Cook the ${lc(n(4))}.`, minutes: 12 },
+      { text: `Soften the ${n(5)} ${inOil(n(6))}, then fry the spices for a minute.`, minutes: 6 },
       { text: `Add the ${lc(n(1))} and ${lc(n(0))} and simmer.`, minutes: 12 },
-      { text: `Stir in the ${lc(n(2))}, take off the heat and fold the yoghurt through.` },
+      { text: `Stir in the ${lc(n(2))}${n(3) ? ", take off the heat and fold the yoghurt through" : " and heat through"}.` },
     ],
   },
 ];
@@ -337,15 +345,20 @@ export function suggestRecipes(input: EngineInput): Recipe[] {
     if (!picks[0]?.fromInventory && !picks[1]?.fromInventory) continue;
 
     const draft: DraftIngredient[] = [];
+    const bySlot: (DraftIngredient | undefined)[] = [];
     t.slots.forEach((slot, i) => {
       const r = picks[i];
       if (!r) return;
       const cap = r.available ?? Infinity;
       const max = slot.max != null ? Math.min(slot.max, cap) : undefined;
-      draft.push({ ...r, grams: Math.min(slot.grams, cap), min: slot.min, max, step: slot.step ?? 5 });
+      draft.push((bySlot[i] = { ...r, grams: Math.min(slot.grams, cap), min: slot.min, max, step: slot.step ?? 5 }));
     });
-    const names = (i: number) => shortName(picks[i]);
-    out.push(finishRecipe({ id: t.id, title: cap(t.title(names)), summary: t.summary, minutes: t.minutes, steps: t.steps(names), origin: "local" }, draft, input));
+    const recipe = finishRecipe({ id: t.id, title: "", summary: t.summary, minutes: t.minutes, steps: [], origin: "local" }, draft, input);
+    // title and method are written from the fitted amounts: anything fitted to 0 g reads as absent
+    const kept = (i: number) => ((bySlot[i]?.grams ?? 0) > 0 ? shortName(picks[i]) : "");
+    recipe.title = cap(t.title(kept));
+    recipe.steps = t.steps(kept).filter((x): x is RecipeStep => !!x);
+    out.push(recipe);
   }
   return rank(out);
 }

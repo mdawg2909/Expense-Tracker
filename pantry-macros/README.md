@@ -2,7 +2,7 @@
 
 ## Setup
 
-Free, with no AI model and no computer left running. Receipt photos are read on the phone by Tesseract, an open-source text reader that runs inside Safari. The app's receipt rules turn the text into food, and the macros come from bundled USDA data. Fridge shelves and loose ingredients have no words to read, so type those (**Scan → Type or paste**).
+Free, with no AI model and no computer left running. Receipt photos are read on the phone by Tesseract, an open-source text reader that runs inside Safari. The app's receipt rules turn the text into food, and the macros come from a bundled table built from the UK's CoFID 2021 and USDA FoodData Central, each food tagged with its source row. Fridge shelves and loose ingredients have no words to read, so type those (**Scan → Type a list**).
 
 Needs Node 20 or later.
 
@@ -42,7 +42,7 @@ Put these in `pantry-macros/.env`. Only the server reads them; nothing reaches t
 | `LOCAL_AI_MODEL` | `auto` | The model to use. `auto` picks one that can see images. |
 | `LOCAL_AI_KEY` | none | Only if your AI app's server asks for an API key. |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | none | Only for `AI_PROVIDER=anthropic`. |
-| `FDC_API_KEY` | none | Optional USDA FoodData Central key for live nutrition lookups. Without it the app uses its bundled USDA values and Open Food Facts. |
+| `FDC_API_KEY` | none | Optional USDA FoodData Central key, used only for foods the bundled table doesn't have. Without it those come from Open Food Facts. |
 
 ## Deploy
 
@@ -50,7 +50,7 @@ Free on Vercel's Hobby plan, with no keys:
 
 1. Push the repository to GitHub, then in Vercel choose **Add New → Project** and import it.
 2. Set **Root Directory** to `pantry-macros`. `vercel.json` sets the build.
-3. Deploy. Add environment variables under **Settings → Environment Variables** only if you want them: `FDC_API_KEY` (free) for live USDA lookups, or `AI_PROVIDER=anthropic` with a key.
+3. Deploy. Add environment variables under **Settings → Environment Variables** only if you want them: `FDC_API_KEY` (free) for foods the bundled table lacks, or `AI_PROVIDER=anthropic` with a key.
 
 Any static host can serve the built `dist` folder too. Without the `/api/pantry` function, receipts are still read on the phone and use the bundled nutrition table.
 
