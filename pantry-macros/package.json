@@ -8,7 +8,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -p .",
-    "start": "vite build && tsx server/serve.ts"
+    "start": "vite build && tsx server/serve.ts",
+    "find-ai": "tsx server/find-ai.ts"
   },
   "keywords": [],
   "author": "",

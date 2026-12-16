@@ -42,12 +42,14 @@ export function localModel(opts: { baseUrl: string; model: string; apiKey?: stri
         } catch (e) {
           if ((e as Error).name === "TimeoutError")
             throw new LocalAiError("The AI on your computer took too long.", "Your photo is kept. Try a smaller model, or retry once it has warmed up.");
-          throw new LocalAiError("Could not reach the AI on your computer.", `Start Ollama or LM Studio, then retry. The app looks for it at ${opts.baseUrl}.`);
+          throw new LocalAiError("Could not reach the AI on your computer.", `Open your AI app (Bionic, Ollama, LM Studio…) and turn on its server, then retry. The app looks for it at ${opts.baseUrl}.`);
         }
         if (!res.ok) {
           const detail = (await res.text().catch(() => "")).slice(0, 200);
           if (res.status === 404 || /not found|no such model|pull/i.test(detail))
             throw new LocalAiError(`The model "${opts.model}" is not installed.`, `On the computer, run: ollama pull ${opts.model}`);
+          if (/image|vision|multimodal/i.test(detail))
+            throw new LocalAiError(`The model "${opts.model}" cannot read photos.`, "Your photo is kept. Load a vision model (for example qwen2.5vl:7b), or use Type or paste with Scan Text.");
           throw new LocalAiError(`The AI on your computer answered ${res.status}.`, "Your photo is kept. Check the Ollama or LM Studio window, then retry.");
         }
         const body = (await res.json().catch(() => null)) as { choices?: { message?: { content?: string }; finish_reason?: string }[] } | null;

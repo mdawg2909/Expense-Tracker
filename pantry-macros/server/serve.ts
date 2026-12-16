@@ -11,6 +11,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handle } from "./handler";
 import { modelFromEnv } from "./models";
+import { choose, findLocalAi } from "./detect";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = join(root, "dist");
@@ -46,7 +47,11 @@ createServer(async (req, res) => {
 }).listen(port, "0.0.0.0", () => {
   const lan = Object.values(networkInterfaces()).flat().find((n) => n && n.family === "IPv4" && !n.internal)?.address;
   console.log(`Pantry Macros is running.\n  On this computer: http://localhost:${port}\n  On your phone (same Wi-Fi): http://${lan ?? "<this computer's IP>"}:${port}`);
-  console.log(`  AI: ${(env.AI_PROVIDER || "local") === "local" ? `${env.LOCAL_AI_MODEL || "qwen2.5vl:7b"} at ${env.LOCAL_AI_URL || "http://localhost:11434/v1"}` : env.AI_PROVIDER}`);
+  if ((env.AI_PROVIDER || "local") !== "local") return console.log(`  AI: ${env.AI_PROVIDER}`);
+  void findLocalAi().then((found) => {
+    const pick = choose(found);
+    console.log(pick ? `  AI: ${pick.model.id} from ${pick.endpoint.app}${pick.model.vision === true ? "" : " (may not read photos)"}` : "  AI: none running yet. Open your AI app; the app looks again on the next photo.");
+  });
 });
 
 function loadDotenv(file: string): Record<string, string> {

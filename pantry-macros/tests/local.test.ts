@@ -37,7 +37,7 @@ describe("AI on your own computer (OpenAI-compatible: Ollama, LM Studio)", () =>
     const f = vi.fn(async () => { throw new TypeError("fetch failed"); });
     const res = await handle({ action: "scan", image }, { model: localModel({ baseUrl: "http://localhost:11434/v1", model: "m", fetch: f as never }) });
     expect(res.status).toBe(503);
-    expect(res.body).toMatchObject({ error: { message: "Could not reach the AI on your computer.", fix: expect.stringMatching(/Start Ollama or LM Studio/) } });
+    expect(res.body).toMatchObject({ error: { message: "Could not reach the AI on your computer.", fix: expect.stringMatching(/turn on its server/) } });
   });
 
   it("says which model to pull when it is missing", async () => {
