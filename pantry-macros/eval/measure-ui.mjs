@@ -86,8 +86,32 @@ const context = (w, h, scheme) =>
 // ---------------------------------------------------------------- T5
 async function check(page, tag, where) {
   result.t5.checks++;
-  const o = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  if (o > 0) result.t5.failures.push(`${tag} ${where}: sideways overflow ${o}px`);
+  // overflow-x: clip on html and body keeps scrollWidth honest-looking, so measure the boxes themselves
+  const layout = await page.evaluate(() => {
+    const W = document.documentElement.clientWidth;
+    const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 1 && r.height > 1 && cs.visibility !== "hidden" && !el.closest(".visually-hidden, [inert], [hidden]"); };
+    const scroller = (el) => { for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === "auto" || o === "scroll") return true; } return false; };
+    const layer = (el) => { for (let p = el; p; p = p.parentElement) { const pos = getComputedStyle(p).position; if (pos === "fixed" || pos === "sticky") return p; } return null; };
+    const name = (el) => el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : "");
+    const out = [];
+    for (const el of document.querySelectorAll("body *")) {
+      if (!shown(el) || scroller(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.right > W + 1 || r.left < -1) out.push(`off screen: ${name(el)} (${Math.round(r.left)} to ${Math.round(r.right)} of ${W})`);
+    }
+    // text drawn over other text, compared within the same layer
+    const texts = [...document.querySelectorAll("body *")].filter((el) => shown(el) && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+    const boxes = texts.map((el) => { const rg = document.createRange(); rg.selectNodeContents(el); return { el, r: rg.getBoundingClientRect(), layer: layer(el) }; });
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      if (a.layer !== b.layer || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+      const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+      const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (x > 2 && y > 0.4 * Math.min(a.r.height, b.r.height)) out.push(`text over text: ${name(a.el)} "${a.el.textContent.trim().slice(0, 20)}" and ${name(b.el)} "${b.el.textContent.trim().slice(0, 20)}"`);
+    }
+    return [...new Set(out)].slice(0, 8);
+  });
+  for (const f of layout) result.t5.failures.push(`${tag} ${where}: ${f}`);
   const small = await page.evaluate(() =>
     [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select")].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).length,
   );
@@ -131,6 +155,7 @@ for (const [w, h] of [[390, 844], [430, 932]]) {
       await shot("3-recipes");
       await page.locator(".label__hit").first().click();
       await page.getByRole("dialog").waitFor();
+      await page.waitForTimeout(600); // let the sheet finish sliding in
       await check(page, tag, "recipe sheet");
       await shot("4-recipe");
       for (const t of ["pantry", "saved", "shop"]) {
