@@ -1,0 +1,47 @@
+{
+  "name": "pantry-macros",
+  "version": "1.0.0",
+  "description": "Pantry Macros: photograph groceries, get recipes that hit your macros.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && vite build && node scripts/bundle-api.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -p .",
+    "start": "npm run build && tsx server/serve.ts",
+    "find-ai": "tsx server/find-ai.ts",
+    "predev": "node scripts/ocr-assets.mjs",
+    "prebuild": "node scripts/ocr-assets.mjs",
+    "build:artifact": "tsc -p . && vite build --mode artifact && node scripts/artifact.mjs",
+    "eval": "tsx eval/run.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@fontsource/dm-mono": "^5.3.1",
+    "@fontsource/instrument-sans": "^5.3.1",
+    "@fontsource/schibsted-grotesk": "^5.3.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "preact": "^11.3.0",
+    "tesseract.js": "^7.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "axe-core": "^4.14.1",
+    "esbuild": "^0.27.0",
+    "fast-check": "^4.11.0",
+    "jpeg-js": "^0.4.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "type": "module",
+  "private": true,
+  "overrides": {
+    "css-what": "^8.1.0"
+  }
+}

@@ -1,0 +1,12 @@
+# Weekly checks for security fixes in both apps' dependencies.
+# Takes effect once this file is on the default branch.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /pantry-macros
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: pip
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5

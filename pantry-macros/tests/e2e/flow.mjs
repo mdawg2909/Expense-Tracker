@@ -1,0 +1,286 @@
+// End-to-end check: fixture receipt -> pantry -> recipes, at both iPhone sizes, with the phone in light and dark mode (the app stays light),
+// at 100% and 200% text, with reduced motion; then undo, "not food" remembered, and the failure paths.
+// Usage: node tests/e2e/flow.mjs [baseUrl] [outDir] [--engine webkit|chromium] [--device "iPhone 15"] [--sizes 390x844,430x932]
+import { readFileSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { layoutProblems } from "./layout.mjs";
+const require = createRequire(import.meta.url);
+let pw;
+try { pw = require("playwright"); } catch { pw = await import(process.env.PLAYWRIGHT_PATH ?? "/opt/node22/lib/node_modules/playwright/index.mjs"); }
+
+const flag = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : d);
+const engine = flag("--engine", "chromium");
+const device = flag("--device", null);
+const sizes = flag("--sizes", "390x844,430x932").split(",").map((s) => s.split("x").map(Number));
+const flagValues = new Set([engine, device, flag("--sizes", null)]);
+const args = process.argv.slice(2).filter((a) => !a.startsWith("--") && !flagValues.has(a));
+const base = args[0] ?? "http://localhost:5173";
+const out = args[1] ?? "screens";
+mkdirSync(out, { recursive: true });
+const receipt = readFileSync(new URL("../../fixtures/uk-receipt.txt", import.meta.url), "utf8");
+const browser = await pw[engine].launch();
+const failures = [];
+const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}"));
+const ctxFor = (w, h, scheme, extra = {}) =>
+  browser.newContext({ ...(device ? pw.devices[device] : { deviceScaleFactor: 1 }), viewport: { width: w, height: h }, screen: { width: w, height: h }, colorScheme: scheme, hasTouch: true, ...(engine === "chromium" ? { isMobile: true } : {}), ...extra });
+
+for (const [w, h] of sizes) {
+  for (const scheme of ["light", "dark"]) {
+    for (const text of [100, 200]) {
+      const ctx = await ctxFor(w, h, scheme, { reducedMotion: text === 200 ? "reduce" : "no-preference" });
+      const page = await ctx.newPage();
+      const tag = `${w}-${scheme}-${text}%`;
+      console.error(`pass ${tag}`);
+      page.on("pageerror", (e) => failures.push(`${tag}: page error ${e.message}`));
+      if (text !== 100) await page.addInitScript((t) => document.addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = `${t}%`)), text);
+      await page.goto(base + "/");
+      const check = async (where) => {
+        for (const f of await layoutProblems(page)) failures.push(`${tag} ${where}: ${f}`);
+        const small = await page.evaluate(() => [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, select")].filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).length);
+        if (small) failures.push(`${tag} ${where}: ${small} inputs under 16px (iOS zooms)`);
+        if (text === 200) {
+          // reduced motion: nothing animates or transitions for longer than an instant
+          const moving = await page.evaluate(() => document.getAnimations().filter((a) => (a.effect?.getTiming().duration ?? 0) > 1).length);
+          if (moving) failures.push(`${tag} ${where}: ${moving} animations run under reduced motion`);
+        }
+      };
+      const shoot = (name) => text === 100 && page.screenshot({ path: `${out}/${tag}-${name}.png` });
+      // The app opens on Recipes, never on Scan, and stays light even when the phone is in dark mode.
+      await page.getByRole("heading", { name: "Recipes", level: 1 }).waitFor({ timeout: 5000 }).catch(() => failures.push(`${tag}: the app does not open on Recipes`));
+      const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      const light = await page.evaluate((c) => { const el = document.createElement("canvas").getContext("2d"); el.fillStyle = c; el.fillRect(0, 0, 1, 1); const [r, g, b] = el.getImageData(0, 0, 1, 1).data; return (r + g + b) / 3; }, bg);
+      if (light < 200) failures.push(`${tag}: the page is not light (background ${bg})`);
+      // Recipes are grouped by cuisine, and one tap narrows the list to a cuisine.
+      const cuisines = page.getByRole("group", { name: "Cuisine" });
+      if (!(await cuisines.count())) failures.push(`${tag}: no cuisine choices on Recipes`);
+      else {
+        const headsAll = await page.locator(".cuisine").count();
+        if (headsAll < 8) failures.push(`${tag}: only ${headsAll} cuisine sections`);
+        await cuisines.getByRole("button", { name: /^Indian/ }).click();
+        const heads = await page.locator(".cuisine .list-head span:first-child").allInnerTexts();
+        if (heads.length !== 1 || heads[0] !== "Indian") failures.push(`${tag}: picking Indian shows ${heads.join(", ")}`);
+        await shoot("0-recipes-indian");
+        await check("recipes by cuisine");
+        await cuisines.getByRole("button", { name: /^Every cuisine/ }).click();
+      }
+      await page.goto(base + "/#scan");
+      await shoot("1-scan-empty");
+      await check("scan empty");
+
+      // Tap 1: type a list. Paste the receipt; sure items go straight in and Recipes opens.
+      await page.getByRole("button", { name: "Type a list" }).click();
+      // the sheet puts the cursor in the box, so typing starts at once
+      await page.waitForFunction(() => document.activeElement?.tagName === "TEXTAREA", null, { timeout: 2000 }).catch(() => failures.push(`${tag}: the list box is not focused when the sheet opens`));
+      await page.locator("textarea").fill(receipt);
+      await check("type sheet");
+      await page.getByRole("button", { name: "Add to pantry" }).click();
+      await page.getByRole("heading", { name: "Recipes", level: 1 }).waitFor();
+      await page.locator(".undo").waitFor();
+      const st = await state(page);
+      if (st.inventory.length !== 18) failures.push(`${tag}: ${st.inventory.length} items went straight in, expected 18`);
+      if (st.check.length !== 1 || !/PRVNCL/.test(st.check[0].raw)) failures.push(`${tag}: the doubtful line did not wait on Scan`);
+      await shoot("2-recipes-added");
+      await check("recipes");
+      const onTarget = Number(await page.locator(".list-head").first().locator(".list-head__count").textContent());
+      if (onTarget < 3) failures.push(`${tag}: only ${onTarget} recipes on target`);
+
+      // Tap 2: open a recipe, step servings, cook mode.
+      await page.locator(".label__hit").first().click();
+      await page.getByRole("dialog").waitFor();
+      await page.waitForTimeout(text === 200 ? 50 : 500);
+      await page.getByRole("button", { name: "More: Servings" }).click();
+      await shoot("3-recipe");
+      await check("recipe sheet");
+      await page.getByRole("button", { name: "Start cooking" }).click();
+      await shoot("4-cook");
+      await check("cook");
+      await page.getByRole("button", { name: "Leave cook mode" }).click();
+      await page.getByRole("button", { name: "Close" }).last().click();
+
+      // Targets sheet with a custom value that does not add up.
+      await page.locator(".readout--button").click();
+      await page.locator(".field", { hasText: "Protein" }).locator("input").fill("260");
+      await page.locator(".alert").waitFor();
+      await shoot("5-targets");
+      await check("targets");
+      await page.getByRole("button", { name: "Done" }).click();
+
+      // a new tab starts at its top, not at the last tab's scroll position
+      await page.waitForFunction(() => (scrollTo(0, 400), scrollY > 300));
+      await page.getByRole("link", { name: /^Pantry/ }).click();
+      await page.getByRole("heading", { name: "Pantry", level: 1 }).waitFor();
+      if (await page.evaluate(() => scrollY) > 0) failures.push(`${tag}: Pantry opened part way down the page`);
+      await page.goto(base + "/#scan");
+      await page.getByRole("heading", { name: "Check" }).waitFor();
+      await shoot("6-scan-check");
+      await check("scan with a line to check");
+      await page.goto(base + "/#pantry");
+      await shoot("7-pantry");
+      await check("pantry");
+      await page.goto(base + "/#shop");
+      await check("shop");
+      await ctx.close();
+    }
+  }
+}
+
+// Undo and "not food": changes happen at once and can be taken back; a correction sticks.
+{
+  const ctx = await ctxFor(390, 844, "light");
+  const page = await ctx.newPage();
+  await page.goto(base + "/#scan");
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill(receipt);
+  await page.getByRole("button", { name: "Add to pantry" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  const after = await state(page);
+  if (after.inventory.length !== 0) failures.push(`undo left ${after.inventory.length} items in the pantry`);
+  await page.goto(base + "/#scan");
+  // Skip takes a line off once; it is read again next time
+  await page.getByRole("button", { name: "Skip" }).click();
+  if ((await state(page)).check.length !== 0) failures.push("skip did not take the line off the Check card");
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill(receipt);
+  await page.getByRole("button", { name: "Add to pantry" }).click();
+  // Skip's own undo bar is still up, so wait for the scan itself
+  const back = await page.waitForFunction(() => (JSON.parse(localStorage.getItem("pantry-macros:v1") ?? "{}").check ?? []).length === 1, null, { timeout: 8000 }).then(() => true, () => false);
+  if (!back) failures.push("a skipped line was remembered as not food");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.goto(base + "/#scan");
+  // Not food lives behind Fix, and says it sticks
+  await page.getByRole("button", { name: "Fix" }).click();
+  await page.getByRole("button", { name: "Not food" }).click();
+  if ((await state(page)).check.length !== 0) failures.push("not food did not take the line off the Check card");
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill(receipt);
+  await page.getByRole("button", { name: "Add to pantry" }).click();
+  await page.locator(".undo").waitFor();
+  const again = await state(page);
+  if (again.check.length !== 0) failures.push("a line marked not food came back to be checked");
+  if (again.inventory.length !== 18) failures.push(`the second scan added ${again.inventory.length} items, expected 18`);
+  // the left-out list shows only what was left out as not food, and each can be added back
+  await page.goto(base + "/#scan");
+  await page.locator("details.sources summary").click();
+  const leftOut = await page.locator("details.sources li").allInnerTexts();
+  if (leftOut.some((l) => /TOTAL|VISA|TESCO/i.test(l))) failures.push(`the left-out list shows till lines: ${leftOut.join(" | ")}`);
+  await page.locator("details.sources li", { hasText: "PRVNCL" }).getByRole("button", { name: "Add back" }).click();
+  if (!(await state(page)).check.some((i) => /PRVNCL/.test(i.raw ?? ""))) failures.push("add back did not put the line on the Check card");
+  if (Object.values(await page.evaluate(() => JSON.parse(localStorage.getItem("pantry-macros:learned:v1") ?? "{}"))).includes("not-food")) failures.push("add back left the line remembered as not food");
+  // a slow nutrition lookup must not wipe a list typed meanwhile
+  await page.route("**/api/pantry", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await page.goto(base + "/#scan");
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill("MYSTERY ITEM 1.00\nchicken breast 500g");
+  await page.getByRole("button", { name: "Add to pantry" }).click();
+  // straight back in, no reload: the first list is still being looked up
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill("6 eggs");
+  await page.waitForTimeout(2500);
+  if ((await page.locator("textarea").inputValue()) !== "6 eggs") failures.push("a list typed while the last one was still being added was wiped");
+  await page.getByRole("button", { name: "Close" }).last().click();
+  await page.unroute("**/api/pantry");
+  // removing from the pantry is undone the same way
+  await page.goto(base + "/#pantry");
+  await page.getByRole("button", { name: /^Chicken breast/ }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Undo" }).click();
+  if (!(await state(page)).inventory.some((i) => i.foodId === "chicken-breast")) failures.push("undo did not bring back a removed item");
+  await ctx.close();
+}
+
+// Failure path: a blurry photo and an unreachable reader keep photos and edits, and say how to fix it.
+{
+  const make = async (blur) => {
+    const p = await browser.newPage({ viewport: { width: 600, height: 900 } });
+    await p.setContent(`<pre style="font:22px monospace;padding:30px;margin:0;background:#fff;filter:blur(${blur}px)">${receipt.replace(/</g, "&lt;")}</pre>`);
+    const buf = await p.screenshot({ type: "jpeg", quality: 90 });
+    await p.close();
+    return buf;
+  };
+  const sharp = await make(0);
+  const blurry = await make(6);
+  // a "fridge shelf": sharp shapes, no words
+  const fridge = await (async () => {
+    const p = await browser.newPage({ viewport: { width: 600, height: 900 } });
+    await p.setContent(`<body style="margin:0;background:#dfe6e9">${Array.from({ length: 24 }, (_, i) => `<div style="position:absolute;left:${(i % 6) * 100 + 10}px;top:${Math.floor(i / 6) * 220 + 20}px;width:80px;height:${120 + (i % 3) * 30}px;border:4px solid #222;border-radius:12px;background:hsl(${i * 37},70%,55%)"></div>`).join("")}</body>`);
+    const buf = await p.screenshot({ type: "jpeg", quality: 90 });
+    await p.close();
+    return buf;
+  })();
+
+  // Free path: a receipt photo is read on the phone, no AI anywhere; progress is shown while it reads
+  {
+    const ctx = await ctxFor(390, 844, "light");
+    const page = await ctx.newPage();
+    await page.route("**/api/pantry", (route) => (route.request().postDataJSON().image ? route.abort() : route.continue()));
+    await page.goto(base + "/#scan");
+    await page.locator("input[type=file][multiple]").setInputFiles({ name: "receipt.jpg", mimeType: "image/jpeg", buffer: sharp });
+    const seen = new Set();
+    for (let i = 0; i < 400 && !(await state(page)).inventory?.length; i++) {
+      const v = await page.locator("[role=progressbar]").getAttribute("aria-valuenow", { timeout: 50 }).catch(() => null);
+      if (v != null) seen.add(Number(v));
+      await page.waitForTimeout(25);
+    }
+    if (![...seen].some((v) => v > 0 && v < 100)) failures.push(`no progress shown while reading (saw ${[...seen].join(", ") || "nothing"})`);
+    const inv = (await state(page)).inventory ?? [];
+    for (const food of ["chicken-breast", "basmati-rice", "broccoli", "bananas"]) if (!inv.some((i) => i.foodId === food)) failures.push(`receipt photo read on the phone is missing ${food}`);
+    if ((await page.locator(".job").count()) !== 0) failures.push("a read photo was kept");
+    await ctx.close();
+  }
+  const ctx = await ctxFor(390, 844, "light");
+  const page = await ctx.newPage();
+  // a server with an AI that is failing: photos the phone cannot read as text go to it
+  await page.route("**/api/pantry", (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === "status") return route.fulfill({ status: 200, contentType: "application/json", body: '{"ai":true}' });
+    if (body.image) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "llm_unavailable", message: "The photo reader is busy.", fix: "Your photo is kept. Wait a minute, then retry." } }) });
+    return route.continue();
+  });
+  await page.goto(base + "/#pantry");
+  await page.getByRole("button", { name: "Add an item" }).click();
+  await page.locator(".sheet input.input").first().fill("chicken thighs");
+  await page.locator(".sheet input[type=number]").fill("600");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.goto(base + "/#scan");
+  await page.locator("input[type=file][multiple]").setInputFiles([
+    { name: "fridge.jpg", mimeType: "image/jpeg", buffer: fridge },
+    { name: "blurry.jpg", mimeType: "image/jpeg", buffer: blurry },
+  ]);
+  await page.locator(".job--failed").waitFor({ timeout: 120_000 });
+  await page.locator(".job--blurry").waitFor();
+  await page.screenshot({ path: `${out}/390-light-8-photo-errors.png` });
+  const text = await page.locator(".jobs").innerText();
+  if (!/busy/.test(text) || !/retry/i.test(text)) failures.push("failed photo does not say what broke and how to fix it");
+  if (!/blurry/.test(text) || !/20 cm/.test(text)) failures.push("blurry photo is not flagged with a fix");
+  await page.reload();
+  await page.locator(".job").nth(1).waitFor();
+  if ((await page.locator(".job").count()) !== 2) failures.push("photos were lost on reload");
+  if ((await page.locator(".job__thumb img").count()) !== 2) failures.push("photo thumbnails were lost on reload");
+  await page.goto(base + "/#pantry");
+  if (!(await page.getByText("Chicken thighs").count())) failures.push("pantry edit was lost");
+  await ctx.close();
+}
+
+// Browse: every recipe can be seen with an empty pantry, and what it needs goes on the shopping list.
+{
+  const ctx = await ctxFor(390, 844, "light");
+  const page = await ctx.newPage();
+  await page.goto(base + "/#recipes");
+  const all = page.getByRole("button", { name: "All recipes" });
+  if ((await all.getAttribute("aria-pressed")) !== "true") failures.push("with an empty pantry, Recipes does not show all recipes");
+  const cards = await page.locator(".label").count();
+  if (cards < 100) failures.push(`browse shows ${cards} recipes, expected 100 or more`);
+  for (const f of await layoutProblems(page)) failures.push(`browse: ${f}`);
+  await page.locator(".label__hit").first().click();
+  await page.getByRole("button", { name: /to the shopping list/ }).click();
+  const shop = (await state(page)).shopping ?? [];
+  if (shop.length < 2) failures.push(`adding a recipe's food put ${shop.length} items on the shopping list`);
+  await ctx.close();
+}
+
+await browser.close();
+if (failures.length) {
+  console.error([...new Set(failures)].join("\n"));
+  process.exit(1);
+}
+console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, opens on Recipes, stays light with the phone in dark mode, recipes grouped and filtered by cuisine, 100% and 200% text, reduced motion; all recipes can be browsed and shopped for`);

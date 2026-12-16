@@ -1,0 +1,205 @@
+import { go } from "../nav";
+import { useState } from "preact/hooks";
+import { FOOD_BY_ID, FOODS, matchFood, sourceLabel } from "../../shared/foods";
+import { remember } from "../learned";
+import { describeQty } from "../../shared/receipt";
+import type { InventoryItem, Unit } from "../../shared/types";
+import { getState, uid, update, useStore } from "../store";
+import { Dock, Sheet } from "../ui";
+import { offerUndo } from "../undo";
+
+export function PantryScreen() {
+  const s = useStore();
+  const [editing, setEditing] = useState<InventoryItem | null>(null);
+  const check = s.inventory.filter((i) => i.uncertain);
+  const sure = s.inventory.filter((i) => !i.uncertain).sort((a, b) => a.name.localeCompare(b.name));
+  const stapleFoods = FOODS.filter((f) => f.role === "fat" || f.role === "flavour");
+
+  return (
+    <section class="screen screen--dock" aria-labelledby="pantry-h">
+      <header class="screen__head">
+        <h1 id="pantry-h">Pantry</h1>
+      </header>
+
+      {s.inventory.length === 0 && (
+        <div class="empty">
+          <h2>Your pantry is empty</h2>
+          <p>Scan a receipt, type a list, or add items one at a time.</p>
+          <a class="btn btn--primary" href="#scan" onClick={go("scan")}>
+            Scan food
+          </a>
+        </div>
+      )}
+
+      {check.length > 0 && (
+        <>
+          <h2 class="list-head">
+            <span>Check these</span>
+            <span class="list-head__count num">{check.length}</span>
+          </h2>
+          <ul class="rows" role="list">
+            {check.map((i) => (
+              <ItemRow key={i.id} item={i} onEdit={() => setEditing(i)} />
+            ))}
+          </ul>
+        </>
+      )}
+      {sure.length > 0 && (
+        <>
+          <h2 class="list-head">
+            <span>In stock</span>
+            <span class="list-head__count num">{sure.length}</span>
+          </h2>
+          <ul class="rows" role="list">
+            {sure.map((i) => (
+              <ItemRow key={i.id} item={i} onEdit={() => setEditing(i)} />
+            ))}
+          </ul>
+        </>
+      )}
+
+      <h2 class="list-head">
+        <span>Always in the cupboard</span>
+      </h2>
+      <p class="note">Staples every recipe may use without them being on a receipt.</p>
+      <ul class="rows" role="list">
+        {stapleFoods.map((f) => {
+          const on = s.staples.includes(f.id);
+          return (
+            <li key={f.id} class="row">
+              <label class="toggle toggle--row">
+                <span class="toggle__text">
+                  <span>{f.name}</span>
+                </span>
+                <input type="checkbox" role="switch" checked={on} onChange={() => update((st) => ({ staples: on ? st.staples.filter((x) => x !== f.id) : [...st.staples, f.id] }))} />
+                <span class="toggle__track" aria-hidden="true" />
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+
+      <Dock>
+        <button class="btn btn--quiet btn--wide" onClick={() => setEditing({ id: "", foodId: null, name: "", quantity: null, unit: "g", grams: null, uncertain: false, source: "manual" })}>
+          Add an item
+        </button>
+      </Dock>
+
+      <EditSheet item={editing} onClose={() => setEditing(null)} />
+    </section>
+  );
+}
+
+function ItemRow(props: { item: InventoryItem; onEdit: () => void }) {
+  const i = props.item;
+  return (
+    <li class={`row${i.uncertain ? " row--check" : ""}`}>
+      <button class="row__hit" onClick={props.onEdit}>
+        <span class="row__main">
+          <span class="row__name">{i.name}</span>
+          {i.uncertain && i.reason && <span class="row__reason">{i.reason}</span>}
+          {i.raw && i.uncertain && <span class="row__raw">{i.raw.replace(/\s+/g, " ")}</span>}
+        </span>
+        <span class="row__qty">{describeQty(i)}</span>
+      </button>
+    </li>
+  );
+}
+
+/**
+ * Edit one item. In Pantry it saves into the inventory; the Check card on
+ * Scan passes its own save and remove. Either way a receipt line you name is
+ * remembered, so it reads right next time.
+ */
+export function EditSheet(props: {
+  item: InventoryItem | null;
+  onClose: () => void;
+  onSave?: (next: InventoryItem) => void;
+  onRemove?: () => void;
+  removeLabel?: string;
+  saveLabel?: string;
+}) {
+  const it = props.item;
+  const [name, setName] = useState("");
+  const [qty, setQty] = useState("");
+  const [unit, setUnit] = useState<Unit>("g");
+  const [last, setLast] = useState<string | null>(null);
+  if (it && last !== (it.id || "new")) {
+    setLast(it.id || "new");
+    setName(it.name);
+    setQty(it.quantity == null ? "" : String(it.quantity));
+    setUnit(it.unit ?? "g");
+  }
+  if (!it && last !== null) setLast(null);
+  if (!it) return null;
+
+  const hit = matchFood(name);
+  function save() {
+    const q = qty.trim() === "" ? null : Number(qty);
+    const food = hit?.food;
+    const g = q == null ? null : unit === "each" ? (food?.unitGrams ? q * food.unitGrams : null) : q;
+    const next: InventoryItem = { ...it!, id: it!.id || uid(), name: name.trim() || it!.name, foodId: food?.id ?? null, quantity: q, unit, grams: g, uncertain: false, reason: undefined };
+    if (props.onSave) props.onSave(next);
+    else update((s) => ({ inventory: it!.id ? s.inventory.map((x) => (x.id === it!.id ? next : x)) : [...s.inventory, next] }));
+    // a receipt line you named or confirmed is read the same way next time
+    if (it!.raw && it!.source === "receipt" && food && (food.id !== it!.foodId || it!.uncertain || props.onSave)) remember(it!.raw, food.id);
+    props.onClose();
+  }
+  function remove() {
+    if (props.onRemove) props.onRemove();
+    else {
+      const gone = it!;
+      const at = getState().inventory.findIndex((x) => x.id === gone.id);
+      update((s) => ({ inventory: s.inventory.filter((x) => x.id !== gone.id) }));
+      offerUndo(`Removed ${gone.name}`, () => update((s) => ({ inventory: [...s.inventory.slice(0, at), gone, ...s.inventory.slice(at)] })));
+    }
+    props.onClose();
+  }
+
+  return (
+    <Sheet
+      open
+      title={it.id ? "Edit item" : "Add item"}
+      onClose={props.onClose}
+      actions={
+        <>
+          {it.id && (
+            <button class="btn btn--quiet" onClick={remove}>
+              {props.removeLabel ?? "Remove"}
+            </button>
+          )}
+          <button class="btn btn--primary btn--grow" onClick={save} disabled={!name.trim()}>
+            {props.saveLabel ?? (it.uncertain ? "Looks right" : "Save")}
+          </button>
+        </>
+      }
+    >
+      {it.raw && <p class="raw">From: {it.raw.replace(/\s+/g, " ")}</p>}
+      <label class="field">
+        <span class="field__label">Name</span>
+        <input class="input" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} autoComplete="off" data-autofocus />
+      </label>
+      <p class="note" aria-live="polite">
+        {hit ? `Nutrition estimate from ${sourceLabel(hit.food)}.` : it.nutritionSource ? `Nutrition from ${it.nutritionSource}.` : "Not in the nutrition table yet, so recipes will not use it. Try a plainer name, such as “chicken thighs”."}
+      </p>
+      <div class="field-row">
+        <label class="field">
+          <span class="field__label">Amount</span>
+          <input class="input num" type="number" inputMode="decimal" min={0} value={qty} onInput={(e) => setQty((e.target as HTMLInputElement).value)} />
+        </label>
+        <fieldset class="seg seg--compact">
+          <legend>Unit</legend>
+          {(["g", "ml", "each"] as Unit[]).map((u) => (
+            <span key={u}>
+              <input type="radio" name="unit" id={`unit-${u}`} checked={unit === u} onChange={() => setUnit(u)} />
+              <label for={`unit-${u}`}>{u}</label>
+            </span>
+          ))}
+        </fieldset>
+      </div>
+      {unit === "each" && hit?.food.unitGrams && <p class="note">One {hit.food.unitName} counts as about {hit.food.unitGrams} g.</p>}
+    </Sheet>
+  );
+}
+
+export { FOOD_BY_ID };

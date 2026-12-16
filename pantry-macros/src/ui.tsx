@@ -1,0 +1,234 @@
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
+import type { Macros } from "../shared/foods";
+import { holdUndo, undoNow, useUndo } from "./undo";
+
+/* ------------------------------------------------------------------ icons */
+
+const P = { fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" } as const;
+export const Icon = {
+  recipes: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path {...P} d="M3.5 11h17a8.5 8.5 0 0 1-17 0Z" /><path {...P} d="M8 7.5c0-1.5 1.5-1.5 1.5-3M12 7.5c0-1.5 1.5-1.5 1.5-3M16 7.5c0-1.5 1.5-1.5 1.5-3" /></svg>),
+  pantry: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path {...P} d="M4 3.5v17M20 3.5v17M4 9h16M4 15h16" /><path {...P} d="M7 9V6.5h3V9M13 15v-3.5h2.5V15M7 15v-2h2.5v2" /></svg>),
+  scan: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path {...P} d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5" /><path {...P} d="M8 9h8M8 12h8M8 15h5" /></svg>),
+  saved: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path {...P} d="M6.5 3.5h11v17l-5.5-4-5.5 4Z" /></svg>),
+  shop: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path {...P} d="M5 7.5h14l-1.2 12.5H6.2Z" /><path {...P} d="M9 10V6.5a3 3 0 0 1 6 0V10" /></svg>),
+  close: () => (<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path {...P} d="M6 6l12 12M18 6 6 18" /></svg>),
+  minus: () => (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path {...P} d="M6 12h12" /></svg>),
+  plus: () => (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path {...P} d="M6 12h12M12 6v12" /></svg>),
+  share: () => (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path {...P} d="M12 15V3.5M8 7.5l4-4 4 4M6 11H5v9.5h14V11h-1" /></svg>),
+};
+
+/* ----------------------------------------------------------- bottom sheet */
+
+export function Sheet(props: { open: boolean; title: string; onClose: () => void; children: ComponentChildren; tall?: boolean; actions?: ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const opener = useRef<Element | null>(null);
+  useEffect(() => {
+    if (!props.open) return;
+    opener.current = document.activeElement;
+    // a field marked data-autofocus wins; otherwise the title, so a screen reader starts at the top.
+    // Never move focus that is already inside the sheet: it would take typing away mid-word.
+    const sheet = ref.current;
+    if (sheet && !sheet.contains(document.activeElement)) (sheet.querySelector<HTMLElement>("[data-autofocus]") ?? sheet.querySelector<HTMLElement>("h2"))?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
+    addEventListener("keydown", onKey);
+    document.documentElement.classList.add("has-sheet");
+    return () => {
+      removeEventListener("keydown", onKey);
+      document.documentElement.classList.remove("has-sheet");
+      (opener.current as HTMLElement | null)?.focus?.();
+    };
+  }, [props.open]);
+  if (!props.open) return null;
+  return (
+    <div class="sheet-layer">
+      <button class="sheet-scrim" aria-label="Close" tabIndex={-1} onClick={props.onClose} />
+      <div class={`sheet${props.tall ? " sheet--tall" : ""}`} role="dialog" aria-modal="true" aria-label={props.title} ref={ref}>
+        <header class="sheet__head">
+          <h2 tabIndex={-1}>{props.title}</h2>
+          <button class="icon-btn" onClick={props.onClose} aria-label="Close">
+            <Icon.close />
+          </button>
+        </header>
+        <div class="sheet__body">{props.children}</div>
+        {props.actions && <footer class="sheet__actions">{props.actions}</footer>}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ dock
+ * The screen's main actions, held at the bottom above the tab bar. It tells
+ * the undo bar its height so the two never overlap.
+ */
+export function Dock(props: { children: ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement.style;
+    // with large text a pinned dock would eat the screen: let it scroll with the page instead
+    const set = () => {
+      el.classList.remove("dock--flow");
+      const tall = el.offsetHeight > innerHeight * 0.25;
+      el.classList.toggle("dock--flow", tall);
+      root.setProperty("--dock-h", tall ? "0px" : `${el.offsetHeight}px`);
+    };
+    set();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    addEventListener("resize", set);
+    return () => {
+      ro?.disconnect();
+      removeEventListener("resize", set);
+      root.removeProperty("--dock-h");
+    };
+  }, []);
+  return (
+    <div class="dock" ref={ref}>
+      {props.children}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------- undo bar
+ * Changes happen at once; this offers the way back for ten seconds, longer
+ * while a finger or focus rests on it. Announced politely to VoiceOver.
+ */
+export function UndoBar() {
+  const u = useUndo();
+  return (
+    <div class="undo-layer" aria-live="polite">
+      {u && (
+        <div
+          key={u.id}
+          class="undo"
+          onPointerEnter={() => holdUndo(true)}
+          onPointerLeave={() => holdUndo(false)}
+          onFocusIn={() => holdUndo(true)}
+          onFocusOut={() => holdUndo(false)}
+        >
+          <span class="undo__msg">{u.message}</span>
+          <button class="btn btn--small undo__btn" onClick={undoNow}>
+            Undo
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* --------------------------------------------- the macro readout (signature)
+ * A nutrition-facts panel: heavy rules, the energy figure set huge, then the
+ * three macros. With `actual`, each row shows where the serving lands inside
+ * the ±tolerance band around the target.
+ */
+const ROWS: { key: keyof Macros; label: string }[] = [
+  { key: "protein", label: "Protein" },
+  { key: "carbs", label: "Carbohydrate" },
+  { key: "fat", label: "Fat" },
+];
+
+export function Readout(props: { target: Macros; actual?: Macros; tolerance: number; caption: string; onEdit?: () => void; footnote?: string; compact?: boolean }) {
+  const { target, actual, tolerance } = props;
+  const main = actual ?? target;
+  const Tag = props.onEdit ? "button" : "div";
+  return (
+    <Tag class={`readout${props.onEdit ? " readout--button" : ""}${props.compact ? " readout--compact" : ""}`} onClick={props.onEdit} type={props.onEdit ? "button" : undefined}>
+      <span class="readout__caption">
+        {props.caption}
+        {props.onEdit && <span class="readout__edit">Change</span>}
+      </span>
+      <span class="readout__energy">
+        <span class="readout__kcal num">{Math.round(main.kcal)}</span>
+        <span class="readout__unit">kcal</span>
+        {actual && <Delta actual={actual.kcal} target={target.kcal} tolerance={tolerance} unit="kcal" />}
+      </span>
+      <span class="readout__rows">
+        {ROWS.map((r) => (
+          <span class="readout__row" key={r.key}>
+            <span class="readout__label">{r.label}</span>
+            <span class="readout__grams num">
+              {Math.round(main[r.key])}
+              <span class="readout__g"> g</span>
+            </span>
+            {actual ? <Band actual={actual[r.key]} target={target[r.key]} tolerance={tolerance} /> : <span class="readout__share num">{shareOf(target, r.key)}% of kcal</span>}
+          </span>
+        ))}
+      </span>
+      {props.footnote && <span class="readout__foot">{props.footnote}</span>}
+    </Tag>
+  );
+}
+
+function shareOf(m: Macros, k: keyof Macros) {
+  const kcal = k === "fat" ? m.fat * 9 : m[k] * 4;
+  return m.kcal > 0 ? Math.round((kcal / m.kcal) * 100) : 0;
+}
+
+export function pct(actual: number, target: number) {
+  return target > 0 ? ((actual - target) / target) * 100 : 0;
+}
+
+export function Delta(props: { actual: number; target: number; tolerance: number; unit: string }) {
+  const d = pct(props.actual, props.target);
+  const inside = Math.abs(d) <= props.tolerance;
+  const sign = d > 0.5 ? "+" : d < -0.5 ? "−" : "±";
+  return (
+    <span class={`delta num${inside ? "" : " delta--out"}`}>
+      {sign}
+      {Math.abs(Math.round(d))}%<span class="visually-hidden"> against a target of {Math.round(props.target)} {props.unit}</span>
+    </span>
+  );
+}
+
+/** A track spanning target ±2×tolerance, the tolerance band shaded, a tick where the serving lands. */
+function Band(props: { actual: number; target: number; tolerance: number }) {
+  const span = props.tolerance * 2.5;
+  const d = Math.max(-span, Math.min(span, pct(props.actual, props.target)));
+  const pos = 50 + (d / span) * 50;
+  const band = (props.tolerance / span) * 50;
+  return (
+    <span class="band">
+      <span class="band__track" aria-hidden="true">
+        <span class="band__ok" style={{ left: `${50 - band}%`, right: `${50 - band}%` }} />
+        <span class="band__mark" style={{ left: `${pos}%` }} />
+      </span>
+      <Delta actual={props.actual} target={props.target} tolerance={props.tolerance} unit="g" />
+    </span>
+  );
+}
+
+/* ---------------------------------------------------------------- stepper */
+
+export function Stepper(props: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; format?: (v: number) => string }) {
+  const step = props.step ?? 1;
+  return (
+    <div class="stepper" role="group" aria-label={props.label}>
+      <button class="stepper__btn" onClick={() => props.onChange(Math.max(props.min, props.value - step))} disabled={props.value <= props.min} aria-label={`Fewer: ${props.label}`}>
+        <Icon.minus />
+      </button>
+      <output class="stepper__value num" aria-live="polite">
+        {props.format ? props.format(props.value) : props.value}
+      </output>
+      <button class="stepper__btn" onClick={() => props.onChange(Math.min(props.max, props.value + step))} disabled={props.value >= props.max} aria-label={`More: ${props.label}`}>
+        <Icon.plus />
+      </button>
+    </div>
+  );
+}
+
+export function Toggle(props: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label class="toggle">
+      <span class="toggle__text">
+        <span>{props.label}</span>
+        {props.hint && <span class="toggle__hint">{props.hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" checked={props.checked} onChange={(e) => props.onChange((e.target as HTMLInputElement).checked)} />
+      <span class="toggle__track" aria-hidden="true" />
+    </label>
+  );
+}
+
+export const grams = (g: number) => (g >= 1000 ? `${+(g / 1000).toFixed(2)} kg` : `${Math.round(g)} g`);
