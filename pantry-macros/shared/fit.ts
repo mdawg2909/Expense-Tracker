@@ -48,9 +48,9 @@ export function fitGrams(vars: FitVar[], base: Macros, target: Macros): number[]
   const score = (xs: number[]) => fitAgainst(total(vars, xs, base), target, 0).worstPct;
   for (let pass = 0; pass < 3; pass++) {
     for (let j = 0; j < rounded.length; j++) {
-      for (const d of [-1, 1]) {
+      for (const d of [-1, 1] as const) {
         const trial = rounded.slice();
-        trial[j] = clamp(trial[j] + d * vars[j].step, vars[j].min, vars[j].max);
+        trial[j] = clamp(nextOnGrid(trial[j], d, vars[j].step), vars[j].min, vars[j].max);
         if (score(trial) < score(rounded) - 1e-6) rounded[j] = trial[j];
       }
     }
@@ -63,3 +63,6 @@ export function total(vars: FitVar[], grams: number[], base: Macros = ZERO): Mac
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** The next whole step below (d = -1) or above (d = 1), so a weight that starts at a bound lands back on the grid. */
+const nextOnGrid = (g: number, d: -1 | 1, step: number) => (d < 0 ? Math.ceil(g / step - 1 - 1e-9) : Math.floor(g / step + 1 + 1e-9)) * step;
