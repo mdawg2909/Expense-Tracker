@@ -48,4 +48,5 @@ export interface Recipe {
   fit: { within: boolean; worstPct: number; deltas: Macros };
   extras: string[]; // names to buy
   origin: "local" | "llm";
+  cuisine?: string; // library recipes only; ideas from the model have none
 }

@@ -1,4 +1,4 @@
-// End-to-end check: fixture receipt -> pantry -> recipes, at both iPhone sizes, light and dark,
+// End-to-end check: fixture receipt -> pantry -> recipes, at both iPhone sizes, with the phone in light and dark mode (the app stays light),
 // at 100% and 200% text, with reduced motion; then undo, "not food" remembered, and the failure paths.
 // Usage: node tests/e2e/flow.mjs [baseUrl] [outDir] [--engine webkit|chromium] [--device "iPhone 15"] [--sizes 390x844,430x932]
 import { readFileSync, mkdirSync } from "node:fs";
@@ -41,10 +41,29 @@ for (const [w, h] of sizes) {
         if (text === 200) {
           // reduced motion: nothing animates or transitions for longer than an instant
           const moving = await page.evaluate(() => document.getAnimations().filter((a) => (a.effect?.getTiming().duration ?? 0) > 1).length);
-          if (moving) failures.push(`${tag} ${where}: ${moving} animations run under reduced motion; all recipes can be browsed and shopped for`);
+          if (moving) failures.push(`${tag} ${where}: ${moving} animations run under reduced motion`);
         }
       };
       const shoot = (name) => text === 100 && page.screenshot({ path: `${out}/${tag}-${name}.png` });
+      // The app opens on Recipes, never on Scan, and stays light even when the phone is in dark mode.
+      await page.getByRole("heading", { name: "Recipes", level: 1 }).waitFor({ timeout: 5000 }).catch(() => failures.push(`${tag}: the app does not open on Recipes`));
+      const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      const light = await page.evaluate((c) => { const el = document.createElement("canvas").getContext("2d"); el.fillStyle = c; el.fillRect(0, 0, 1, 1); const [r, g, b] = el.getImageData(0, 0, 1, 1).data; return (r + g + b) / 3; }, bg);
+      if (light < 200) failures.push(`${tag}: the page is not light (background ${bg})`);
+      // Recipes are grouped by cuisine, and one tap narrows the list to a cuisine.
+      const cuisines = page.getByRole("group", { name: "Cuisine" });
+      if (!(await cuisines.count())) failures.push(`${tag}: no cuisine choices on Recipes`);
+      else {
+        const headsAll = await page.locator(".cuisine").count();
+        if (headsAll < 8) failures.push(`${tag}: only ${headsAll} cuisine sections`);
+        await cuisines.getByRole("button", { name: /^Indian/ }).click();
+        const heads = await page.locator(".cuisine .list-head span:first-child").allInnerTexts();
+        if (heads.length !== 1 || heads[0] !== "Indian") failures.push(`${tag}: picking Indian shows ${heads.join(", ")}`);
+        await shoot("0-recipes-indian");
+        await check("recipes by cuisine");
+        await cuisines.getByRole("button", { name: /^Every cuisine/ }).click();
+      }
+      await page.goto(base + "/#scan");
       await shoot("1-scan-empty");
       await check("scan empty");
 
@@ -264,4 +283,4 @@ if (failures.length) {
   console.error([...new Set(failures)].join("\n"));
   process.exit(1);
 }
-console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, light and dark, 100% and 200% text, reduced motion; all recipes can be browsed and shopped for`);
+console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, opens on Recipes, stays light with the phone in dark mode, recipes grouped and filtered by cuisine, 100% and 200% text, reduced motion; all recipes can be browsed and shopped for`);

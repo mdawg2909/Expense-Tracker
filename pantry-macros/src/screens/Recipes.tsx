@@ -1,7 +1,7 @@
 import { go } from "../nav";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { perMealTarget } from "../../shared/macros";
-import { rank, suggestRecipes } from "../../shared/recipes";
+import { cuisineLabel, cuisinesOf, rank, suggestRecipes } from "../../shared/recipes";
 import type { Recipe } from "../../shared/types";
 import { ApiFailure, moreRecipes } from "../api";
 import { serverHasAi } from "../scanFlow";
@@ -37,8 +37,13 @@ export function RecipesScreen() {
     if (browsing) return local; // already ordered: fewest things to buy first
     return rank([...extra, ...local.filter((r) => !titles.has(r.title.toLowerCase()))]);
   }, [local, extra, browsing]);
-  const onTarget = recipes.filter((r) => r.fit.within);
-  const near = recipes.filter((r) => !r.fit.within);
+  const [cuisine, setCuisine] = useState<string | null>(null);
+  const groups = useMemo(() => cuisinesOf(recipes), [recipes]);
+  const pick = cuisine && groups.some((g) => g.cuisine === cuisine) ? cuisine : null;
+  const inPick = (r: Recipe) => !pick || cuisineLabel(r.cuisine) === pick;
+  const onTarget = recipes.filter((r) => r.fit.within && inPick(r));
+  const near = recipes.filter((r) => !r.fit.within && inPick(r));
+  const label = (r: Recipe) => <RecipeLabel key={r.id} recipe={r} tolerance={s.targets.tolerance} onOpen={() => setOpenId(r.id)} />;
   const open = recipes.find((r) => r.id === openId) ?? s.saved.find((r) => r.id === openId) ?? null;
 
   async function askMore() {
@@ -71,6 +76,19 @@ export function RecipesScreen() {
         </button>
       </div>
 
+      {groups.length > 1 && (
+        <div class="chips" role="group" aria-label="Cuisine">
+          <button class="chip" aria-pressed={!pick} onClick={() => setCuisine(null)}>
+            Every cuisine <span class="num">{recipes.length}</span>
+          </button>
+          {groups.map((g) => (
+            <button key={g.cuisine} class="chip" aria-pressed={pick === g.cuisine} onClick={() => setCuisine(g.cuisine)}>
+              {g.cuisine} <span class="num">{g.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {browsing ? (
         <>
           <p class="note">
@@ -83,28 +101,28 @@ export function RecipesScreen() {
               Scan food
             </a>
           )}
-          <h2 class="list-head">
-            <span>All recipes</span>
-            <span class="list-head__count num">{recipes.length}</span>
-          </h2>
-          <ul class="labels" role="list">
-            {recipes.map((r) => (
-              <RecipeLabel key={r.id} recipe={r} tolerance={s.targets.tolerance} onOpen={() => setOpenId(r.id)} />
-            ))}
-          </ul>
+          {(pick ? groups.filter((g) => g.cuisine === pick) : groups).map((g) => (
+            <section key={g.cuisine} class="cuisine" aria-label={g.cuisine}>
+              <h2 class="list-head">
+                <span>{g.cuisine}</span>
+                <span class="list-head__count num">{g.count}</span>
+              </h2>
+              <ul class="labels" role="list">
+                {recipes.filter((r) => cuisineLabel(r.cuisine) === g.cuisine).map(label)}
+              </ul>
+            </section>
+          ))}
           <p class="fineprint">Macros per serving are estimates from CoFID 2021 and USDA FoodData Central, by raw weight. Amounts are sized to your target; buy at least what each recipe lists.</p>
         </>
       ) : (
         <>
           <h2 class="list-head">
-            <span>On target</span>
+            <span>On target{pick ? `: ${pick}` : ""}</span>
             <span class="list-head__count num">{onTarget.length}</span>
           </h2>
           {onTarget.length === 0 && <p class="note">Nothing lands within {s.targets.tolerance}% yet. Allow extras, widen the tolerance, or add a protein source to the pantry.</p>}
           <ul class="labels" role="list">
-            {onTarget.map((r) => (
-              <RecipeLabel key={r.id} recipe={r} tolerance={s.targets.tolerance} onOpen={() => setOpenId(r.id)} />
-            ))}
+            {onTarget.map(label)}
           </ul>
           {near.length > 0 && (
             <>
@@ -113,9 +131,7 @@ export function RecipesScreen() {
                 <span class="list-head__count num">{near.length}</span>
               </h2>
               <ul class="labels" role="list">
-                {near.map((r) => (
-                  <RecipeLabel key={r.id} recipe={r} tolerance={s.targets.tolerance} onOpen={() => setOpenId(r.id)} />
-                ))}
+                {near.map(label)}
               </ul>
             </>
           )}

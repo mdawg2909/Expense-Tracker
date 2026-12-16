@@ -103,7 +103,7 @@ function build(t: Template, picks: (Resolved | null)[], input: EngineInput): Rec
     const max = a.max != null ? Math.min(a.max, have) : undefined;
     draft.push((bySlot[i] = { ...r, grams: Math.min(a.grams, have), min: a.min, max, step: a.step ?? 5 }));
   });
-  const recipe = finishRecipe({ id: t.id, title: "", summary: t.summary, minutes: t.minutes, steps: [], origin: "local" }, draft, input);
+  const recipe = finishRecipe({ id: t.id, title: "", summary: t.summary, minutes: t.minutes, steps: [], origin: "local", cuisine: t.cuisine }, draft, input);
   // title and method are written from the fitted amounts: anything fitted to 0 g reads as absent
   const on = (i: number) => (bySlot[i]?.grams ?? 0) > 0;
   const kept = (i: number) => (on(i) ? shortName(picks[i]) : "");
@@ -121,7 +121,7 @@ export interface DraftIngredient extends Resolved {
 }
 
 export function finishRecipe(
-  meta: Pick<Recipe, "id" | "title" | "summary" | "minutes" | "steps" | "origin">,
+  meta: Pick<Recipe, "id" | "title" | "summary" | "minutes" | "steps" | "origin" | "cuisine">,
   draft: DraftIngredient[],
   input: Pick<EngineInput, "target" | "tolerance">,
 ): Recipe {
@@ -175,4 +175,16 @@ export function rank(recipes: Recipe[]): Recipe[] {
   }
   const pos = new Map(sorted.map((r, i) => [r, i]));
   return sorted.sort((a, b) => Number(b.fit.within) - Number(a.fit.within) || a.extras.length - b.extras.length || turn.get(a)! - turn.get(b)! || pos.get(a)! - pos.get(b)!);
+}
+
+/** A cuisine as a short chip label: "Thai-style" reads as "Thai". */
+export function cuisineLabel(c: string | undefined): string {
+  return c ? c.replace(/-style$/, "") : "Other";
+}
+
+/** The cuisines in a list of recipes, each once with its count, biggest first. */
+export function cuisinesOf(recipes: Recipe[]): { cuisine: string; count: number }[] {
+  const n = new Map<string, number>();
+  for (const r of recipes) n.set(cuisineLabel(r.cuisine), (n.get(cuisineLabel(r.cuisine)) ?? 0) + 1);
+  return [...n].map(([cuisine, count]) => ({ cuisine, count })).sort((a, b) => b.count - a.count || a.cuisine.localeCompare(b.cuisine));
 }

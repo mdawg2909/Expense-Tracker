@@ -108,7 +108,7 @@ const TABS: Tab[] = ["recipes", "pantry", "scan", "saved", "shop"];
 export function readTab(): Tab {
   const h = location.hash.replace("#", "").split("/")[0] as Tab;
   if (TABS.includes(h)) return h;
-  return state.inventory.length ? "recipes" : "scan";
+  return "recipes"; // Recipes is the landing page, pantry or not
 }
 
 export function useTab(): [Tab, (t: Tab) => void] {
