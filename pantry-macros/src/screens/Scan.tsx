@@ -35,9 +35,14 @@ export function ScanScreen() {
         // the artifact copy: no photo reader inside a Claude page; iPhone Live Text reads receipts into the box
         <div class="capture">
           <button class="btn btn--primary btn--wide capture__main" onClick={() => setTyping(true)}>
-            Type or scan a receipt
+            Paste or type your food
           </button>
-          <p class="note">On an iPhone, tap the text box, then Scan Text, and point the camera at the receipt. Or type what is in your fridge.</p>
+          <ol class="note steps">
+            <li>Open the iPhone Camera app and point it at the receipt.</li>
+            <li>Tap the text button in the corner of the picture (lines in a bracket), then Copy All.</li>
+            <li>Come back here, tap the button above, then touch and hold the box and choose Paste.</li>
+          </ol>
+          <p class="note">A receipt photo you already took works the same way: open it in Photos, tap the text button, then Copy All. Or type what is in your fridge.</p>
         </div>
       ) : (
         <div class="capture">
@@ -174,7 +179,7 @@ export function ScanScreen() {
           <span class="field__label">One item per line, or the text of a receipt</span>
           <textarea class="input input--area" rows={8} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} placeholder={"chicken breast 1kg\n6 eggs\nbasmati rice 1kg\nbroccoli"} data-autofocus />
         </label>
-        <p class="note">On iPhone, tap the box, then tap it again and choose Scan Text to read a receipt with the camera. It runs on the phone, free. You can also copy text from a receipt photo in Photos and paste it here.</p>
+        <p class="note">To read a receipt: in the Camera or Photos app, tap the text button on the picture, then Copy All, and paste it here. Or tap the box twice and choose Scan Text, if your iPhone offers it here.</p>
       </Sheet>
     </section>
   );
