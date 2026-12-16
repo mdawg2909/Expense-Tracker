@@ -8,3 +8,5 @@ dist/
 /screens/
 public/ocr/
 dist-artifact/
+data/raw/*
+!data/raw/SHA256SUMS
