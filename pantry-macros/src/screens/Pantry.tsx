@@ -1,3 +1,4 @@
+import { go } from "../nav";
 import { useState } from "preact/hooks";
 import { FOOD_BY_ID, FOODS, matchFood, sourceLabel } from "../../shared/foods";
 import { remember } from "../learned";
@@ -24,7 +25,7 @@ export function PantryScreen() {
         <div class="empty">
           <h2>Your pantry is empty</h2>
           <p>Scan a receipt, type a list, or add items one at a time.</p>
-          <a class="btn btn--primary" href="#scan">
+          <a class="btn btn--primary" href="#scan" onClick={go("scan")}>
             Scan food
           </a>
         </div>

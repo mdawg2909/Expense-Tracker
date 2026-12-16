@@ -1,3 +1,4 @@
+import { go } from "../nav";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { perMealTarget } from "../../shared/macros";
 import { rank, suggestRecipes } from "../../shared/recipes";
@@ -56,7 +57,7 @@ export function RecipesScreen() {
         <div class="empty">
           <h2>Nothing in the pantry yet</h2>
           <p>Recipes are built from what you have. Photograph a receipt or type a list.</p>
-          <a class="btn btn--primary" href="#scan">
+          <a class="btn btn--primary" href="#scan" onClick={go("scan")}>
             Scan food
           </a>
         </div>

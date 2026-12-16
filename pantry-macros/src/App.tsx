@@ -1,3 +1,4 @@
+import { go } from "./nav";
 import type { FunctionComponent } from "preact";
 import { useStore, useTab, type Tab } from "./store";
 import { Icon, UndoBar } from "./ui";
@@ -31,7 +32,7 @@ export function App() {
       <UndoBar />
       <nav class="tabbar" aria-label="Sections">
         {TABS.map((t) => (
-          <a key={t.id} class="tabbar__item" href={`#${t.id}`} aria-current={tab === t.id ? "page" : undefined}>
+          <a key={t.id} class="tabbar__item" href={`#${t.id}`} onClick={go(t.id)} aria-current={tab === t.id ? "page" : undefined}>
             <t.icon />
             <span class="tabbar__label">{t.label}</span>
             {!!badge[t.id] && (
