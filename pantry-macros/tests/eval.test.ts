@@ -66,3 +66,12 @@ describe("text layer regression gate", () => {
     expect(right / lines).toBeGreaterThanOrEqual(base.text.train - 0.02);
   });
 });
+
+describe("photo regression gate", () => {
+  it("fails when the photo score drops more than 2 points below the recorded floor", async () => {
+    const { belowFloor } = await import("../eval/score");
+    expect(belowFloor(0.86, 0.879)).toBe(false);
+    expect(belowFloor(0.85, 0.879)).toBe(true);
+    expect(belowFloor(0.5, undefined)).toBe(false); // nothing recorded yet
+  });
+});

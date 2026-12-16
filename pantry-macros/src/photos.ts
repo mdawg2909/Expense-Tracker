@@ -3,6 +3,8 @@
  * tab or a reload never loses them. They are deleted as soon as a read
  * succeeds or the user removes them: nothing is kept after analysis.
  */
+import { enhance, greyToRgba } from "../shared/enhance";
+
 const DB = "pantry-macros-photos";
 const STORE = "pending";
 
@@ -28,7 +30,11 @@ export const putPhoto = (id: string, blob: Blob) => tx("readwrite", (s) => s.put
 export const getPhoto = (id: string) => tx<Blob | undefined>("readonly", (s) => s.get(id));
 export const deletePhoto = (id: string) => tx("readwrite", (s) => s.delete(id));
 
-/** Downscale to 2000 px on the long edge as JPEG; returns the blob and a sharpness score. */
+/**
+ * Downscale to 2000 px on the long edge, clean it up for reading
+ * (shared/enhance.ts: grey, contrast, sharpen) and encode as JPEG.
+ * Sharpness is scored on the photo as taken, before sharpening.
+ */
 export async function prepare(file: Blob): Promise<{ blob: Blob; sharpness: number }> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
@@ -41,6 +47,9 @@ export async function prepare(file: Blob): Promise<{ blob: Blob; sharpness: numb
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close?.();
   const sharpness = laplacianVariance(ctx, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  img.data.set(greyToRgba(enhance(img.data, w, h)));
+  ctx.putImageData(img, 0, 0);
   const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("encode failed"))), "image/jpeg", 0.82));
   return { blob, sharpness };
 }

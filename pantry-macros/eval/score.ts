@@ -74,3 +74,9 @@ export function sumScores(scores: Score[]): Score {
   );
   return { ...s, precision: s.tp + s.fp ? s.tp / (s.tp + s.fp) : 1, recall: s.lines ? s.tp / s.lines : 1, lineAccuracy: s.lines ? s.amountRight / s.lines : 1 };
 }
+
+/** The regression gate: more than 2 points under the recorded floor fails. */
+export const GATE_SLACK = 0.02;
+export function belowFloor(score: number, floor: number | undefined): boolean {
+  return floor !== undefined && score < floor - GATE_SLACK;
+}
