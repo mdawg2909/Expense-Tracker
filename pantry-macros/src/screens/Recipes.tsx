@@ -15,6 +15,8 @@ import { writeMine } from "./MineSheet";
 import { RecipeSheet } from "./RecipeSheet";
 import { TargetsSheet, TargetsReadout } from "./Targets";
 import { SavedView } from "./Saved";
+import { quickMeals } from "../../shared/quick";
+import { QuickView } from "./Quick";
 
 const PER_CUISINE = 4;
 const NEAR = 10;
@@ -27,12 +29,12 @@ export function RecipesScreen() {
   const [asking, setAsking] = useState<"idle" | "loading" | { message: string; fix: string }>("idle");
   const [openId, setOpenId] = useState<string | null>(null);
   const [targetsOpen, setTargetsOpen] = useState(false);
-  const [view, setView] = useState<"pantry" | "all" | "saved">(location.hash === "#saved" ? "saved" : s.inventory.length ? "pantry" : "all");
-  const browsing = view === "all" || s.inventory.length === 0;
+  const [view, setView] = useState<"pantry" | "all" | "quick" | "saved">(location.hash === "#saved" ? "saved" : location.hash === "#quick" ? "quick" : s.inventory.length ? "pantry" : "all");
+  const browsing = view === "all" || view === "quick" || s.inventory.length === 0;
   // food just arrived in an empty pantry: show what it makes
   const had = useRef(s.inventory.length);
   useEffect(() => {
-    if (had.current === 0 && s.inventory.length > 0) setView("pantry");
+    if (had.current === 0 && s.inventory.length > 0) setView((v) => (v === "all" ? "pantry" : v));
     had.current = s.inventory.length;
   }, [s.inventory.length]);
   const [ai, setAi] = useState(false); // "Suggest more ideas" needs an AI on the server
@@ -65,9 +67,10 @@ export function RecipesScreen() {
   const near = recipes.filter((r) => r.origin !== "mine" && !r.fit.within && inPick(r));
   const [finding, setFinding] = useState(false);
   const label = (r: Recipe) => <RecipeLabel key={r.id} recipe={r} soon={soon} onOpen={() => setOpenId(r.id)} />;
+  const quick = useMemo(() => (view === "quick" ? quickMeals(engine, new Date().getHours(), yours) : null), [view, engine, yours]);
   const saved = useMemo(() => s.saved.map((r) => refreshed(r, s.inventory, s.staples, s.spices)), [s.saved, s.inventory, s.staples, s.spices]);
   // from Saved, open the saved one: the amounts you kept, not today's
-  const open = (view === "saved" ? saved.find((r) => r.id === openId) : undefined) ?? pool.find((r) => r.id === openId) ?? null;
+  const open = (view === "saved" ? saved.find((r) => r.id === openId) : undefined) ?? (quick ? [...quick.ready, ...quick.fifteen, ...quick.twenty] : []).find((r) => r.id === openId) ?? pool.find((r) => r.id === openId) ?? null;
 
   async function askMore() {
     setAsking("loading");
@@ -94,17 +97,20 @@ export function RecipesScreen() {
 
       <div class="source">
       <div class="chips chips--wrap" role="group" aria-label="Which recipes">
-        <button class="chip" aria-pressed={view === "pantry" && !browsing} disabled={s.inventory.length === 0} onClick={() => setView("pantry")}>
-          Your pantry
+        <button class="chip" aria-pressed={view === "pantry" && !browsing} disabled={s.inventory.length === 0} aria-label="Your pantry" onClick={() => setView("pantry")}>
+          Pantry
         </button>
-        <button class="chip" aria-pressed={view !== "saved" && browsing} onClick={() => setView("all")}>
-          All recipes
+        <button class="chip" aria-pressed={view === "all" || (view === "pantry" && browsing)} aria-label="All recipes" onClick={() => setView("all")}>
+          All
+        </button>
+        <button class="chip" aria-pressed={view === "quick"} aria-label="Quick meals" onClick={() => setView("quick")}>
+          Quick
         </button>
         <button class="chip" aria-pressed={view === "saved"} onClick={() => setView("saved")}>
           Saved
         </button>
       </div>
-        {view !== "saved" && <button
+        {(view === "pantry" || view === "all") && <button
           class="icon-btn"
           aria-label={finding ? "Close search" : "Search and filter"}
           aria-expanded={finding}
@@ -117,7 +123,7 @@ export function RecipesScreen() {
         </button>}
       </div>
 
-      {view === "saved" ? <SavedView mine={yours} saved={saved} soon={soon} onOpen={setOpenId} onBrowse={() => setView("all")} /> : <>
+      {view === "saved" ? <SavedView mine={yours} saved={saved} soon={soon} onOpen={setOpenId} onBrowse={() => setView("all")} /> : quick ? <QuickView quick={quick} label={label} /> : <>
       {finding && <div class="find">
         <label class="visually-hidden" for="find-q">
           Search recipes

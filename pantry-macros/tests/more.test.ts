@@ -1,7 +1,7 @@
 /**
  * The second batch of everyday dishes (shared/templates/more.ts): enough of
  * them, each its own kind of dish, mostly chicken, little beef and fish, and
- * enough that land on target for every preset, low carb and cut included.
+ * enough that land on target for every preset, cut included.
  */
 import { describe, expect, it } from "vitest";
 import { DEFAULT_STAPLES } from "../shared/foods";
@@ -67,7 +67,7 @@ describe("the new dishes", () => {
 });
 
 describe("how many of the new dishes land on target with nothing in the pantry", () => {
-  const MIN: Record<PresetId, number> = { cut: 10, "lean-bulk": 5, maintenance: 12, "high-protein": 15, "low-carb": 12 };
+  const MIN: Record<PresetId, number> = { cut: 10, "lean-bulk": 5, maintenance: 12, "high-protein": 15 };
   for (const preset of PRESET_ORDER)
     it(`${preset}: at least ${MIN[preset]}`, () => {
       const hits = NEW(preset).filter((r) => r.fit.within);

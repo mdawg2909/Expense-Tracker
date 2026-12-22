@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { DEFAULT_STAPLES } from "../shared/foods";
-import { DEFAULT_TARGETS, type TargetSettings } from "../shared/macros";
+import { DEFAULT_TARGETS, PRESETS, withPreset, type TargetSettings } from "../shared/macros";
 import type { Entry, Leftover } from "../shared/diary";
 import type { MyRecipe } from "../shared/mine";
 import type { ShopItem, ShopLine } from "../shared/shopping";
@@ -108,6 +108,8 @@ export function hydrate(data: object): State {
   // spices used to be one switch; it is now a rack, and saved recipes name theirs
   if (!saved.spices && saved.staples && !saved.staples.includes("spices")) s.spices = [];
   if (!s.staples.includes("spices")) s.staples = [...s.staples, "spices"];
+  // Low carb was dropped for Quick meals: anyone on it goes back to the default preset
+  if (!(s.targets.preset === "custom" || s.targets.preset in PRESETS)) s.targets = withPreset(s.targets, "high-protein");
   s.writing = false;
   s.saved = s.saved.map((r) => nameSpices(r));
   // a reload mid-read: those photos are waiting again, not reading
@@ -149,7 +151,7 @@ const TABS: Tab[] = ["today", "recipes", "scan", "pantry", "shop"];
 export function readTab(): Tab {
   const h = location.hash.replace("#", "").split("/")[0] as Tab;
   if (TABS.includes(h)) return h;
-  if ((h as string) === "saved") return "recipes"; // Saved is a view on Recipes now
+  if (["saved", "quick"].includes(h)) return "recipes"; // both are views on Recipes now
   return "today"; // what to cook now is the landing page
 }
 

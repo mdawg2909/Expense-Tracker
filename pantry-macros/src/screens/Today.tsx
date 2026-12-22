@@ -4,6 +4,7 @@ import { FOOD_BY_ID, type Macros } from "../../shared/foods";
 import { refreshed } from "../../shared/kitchen";
 import { minesFor } from "../../shared/mine";
 import { aheadOf, mealAt, pickMeals } from "../../shared/plan";
+import { quickMeals } from "../../shared/quick";
 import { suggestRecipes } from "../../shared/recipes";
 import type { Recipe } from "../../shared/types";
 import { haptic } from "../haptic";
@@ -44,6 +45,11 @@ export function TodayScreen() {
   const dinnerPlanned = planned && meal !== "breakfast" ? refreshed(planned, s.inventory, s.staples, s.spices) : null;
   const list = dinnerPlanned ? [dinnerPlanned, ...picks.filter((r) => r.id !== dinnerPlanned.id)] : picks;
   const pick = list[turn % Math.max(1, Math.min(list.length, 12))];
+  const quick = useMemo(() => {
+    const q = quickMeals(engine, new Date(now).getHours());
+    return [...q.ready, ...[...q.fifteen, ...q.twenty].sort((a, b) => Number(b.fit.within) - Number(a.fit.within) || a.extras.length - b.extras.length)];
+  }, [engine, now]);
+  const fast = quick.filter((r) => r.id !== pick?.id && (!r.meal || r.meal.includes(meal))).slice(0, 3);
   const isPlan = pick && pick === dinnerPlanned;
 
   function eatOne(id: string) {
@@ -130,6 +136,30 @@ export function TodayScreen() {
         <p class="note">
           Got food in? <a href="#scan" onClick={go("scan")}>Scan a receipt</a> and this picks from what you have.
         </p>
+      )}
+
+      {fast.length > 0 && (
+        <section class="block" aria-labelledby="quick-h">
+          <h2 class="list-head" id="quick-h">
+            <span>Quick meals</span>
+            <a class="link-btn" href="#quick" onClick={go("quick")}>
+              See all
+            </a>
+          </h2>
+          <ul class="week" role="list">
+            {fast.map((r) => (
+              <li key={r.id} class="week__row">
+                <button class="week__hit" onClick={() => setOpen(r)}>
+                  <span class="week__day num">
+                    {r.minutes} min. {r.extras.length ? `${r.extras.length} to buy` : "You have everything"}
+                  </span>
+                  <span class="week__title">{r.title}</span>
+                  <Stack recipe={r} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <Week onPlan={() => setSheet("plan")} onOpen={setOpen} />

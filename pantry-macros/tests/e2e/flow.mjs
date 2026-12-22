@@ -388,8 +388,22 @@ for (const text of part === "flows" ? [] : [100, 200]) {
   await page.getByRole("button", { name: "Undo" }).click();
   if ((await state(page)).plan?.meals.length !== 4) failures.push(`${at}: undo did not bring the plan back`);
 
+  // quick meals: on Today, and as a view on Recipes, all 20 minutes or less
+  await page.locator('a[href="#quick"]').click();
+  await page.getByRole("button", { name: "Quick meals" }).waitFor();
+  await settle();
+  await layout("quick meals");
+  const mins = (await page.locator(".label__top").allInnerTexts()).map((t) => Number(t.match(/(\d+) min/)?.[1]));
+  if (mins.length < 8 || mins.some((m) => !(m <= 20))) failures.push(`${at}: quick meals take ${mins.join(", ")} minutes`);
+  if (await page.getByRole("radio", { name: "Low carb" }).count()) failures.push(`${at}: Low carb is still offered`);
+  const quickTitle = await page.locator(".label__title").first().innerText();
+  await page.locator(".label__hit").first().click();
+  if (!(await page.getByRole("dialog").innerText()).includes(quickTitle)) failures.push(`${at}: a quick meal opens the wrong recipe`);
+  if (text === 100) { await page.getByRole("button", { name: "Close" }).last().click(); await settle(); await page.screenshot({ path: `${out}/390-light-12-quick.png` }); }
+  await page.goto(base + "/?q#today");
+
   // cook tonight's dinner for two, on your own: one eaten, one left over
-  await page.locator(".week__hit").first().click();
+  await page.locator("[aria-labelledby=week-h] .week__hit").first().click();
   await settle();
   await layout("planned recipe");
   await page.getByRole("button", { name: "Start cooking" }).click();

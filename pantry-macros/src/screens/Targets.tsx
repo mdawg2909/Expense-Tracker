@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "preact/hooks";
-import { atwater, consistency, PRESET_ORDER, PRESETS, type TargetSettings } from "../../shared/macros";
+import { atwater, consistency, PRESET_ORDER, PRESETS, withPreset, type TargetSettings } from "../../shared/macros";
 import type { Macros } from "../../shared/foods";
 import { update, useStore } from "../store";
 import { Readout, Sheet, Stepper, Toggle } from "../ui";
@@ -44,11 +44,7 @@ function PresetChips() {
 }
 
 function applyPreset(id: keyof typeof PRESETS) {
-  update((s) => {
-    const day = PRESETS[id].day;
-    const values = s.targets.mode === "day" ? { ...day } : scale(day, 1 / s.targets.meals);
-    return { targets: { ...s.targets, preset: id, values } };
-  });
+  update((s) => ({ targets: withPreset(s.targets, id) }));
 }
 
 const scale = (m: Macros, k: number): Macros => ({ kcal: Math.round(m.kcal * k), protein: Math.round(m.protein * k), carbs: Math.round(m.carbs * k), fat: Math.round(m.fat * k) });

@@ -299,7 +299,7 @@ describe("reliability on random pantries", () => {
   // pool they are 19, 7, 17, 23, 0. tests/everyday.test.ts holds the library to real shops instead.
   // The floors sit just under those, so a change that loses reliability fails here.
   const FLOOR: Record<string, { share: number; median: number }> = {
-    cut: { share: 0.17, median: 0 }, "lean-bulk": { share: 0.04, median: 0 }, maintenance: { share: 0.15, median: 0 }, "high-protein": { share: 0.23, median: 0 }, "low-carb": { share: 0.0, median: 0 },
+    cut: { share: 0.17, median: 0 }, "lean-bulk": { share: 0.04, median: 0 }, maintenance: { share: 0.15, median: 0 }, "high-protein": { share: 0.23, median: 0 },
   };
   for (const r of results) {
     it(`${r.preset}: ${(r.atLeast3 * 100).toFixed(0)}% of pantries have 3+ recipes on target, median ${r.median}`, () => {

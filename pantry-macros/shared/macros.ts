@@ -1,6 +1,6 @@
 import type { Macros } from "./foods";
 
-export type PresetId = "cut" | "lean-bulk" | "maintenance" | "high-protein" | "low-carb";
+export type PresetId = "cut" | "lean-bulk" | "maintenance" | "high-protein";
 
 /**
  * Daily starting points for a roughly 80 kg adult who trains. Every value is
@@ -12,10 +12,9 @@ export const PRESETS: Record<PresetId, { label: string; day: Macros }> = {
   "lean-bulk": { label: "Lean bulk", day: { kcal: 2900, protein: 170, carbs: 375, fat: 80 } },
   maintenance: { label: "Maintenance", day: { kcal: 2500, protein: 150, carbs: 295, fat: 80 } },
   "high-protein": { label: "High protein", day: { kcal: 2400, protein: 200, carbs: 220, fat: 80 } },
-  "low-carb": { label: "Low carb", day: { kcal: 2110, protein: 160, carbs: 80, fat: 128 } },
 };
 
-export const PRESET_ORDER: PresetId[] = ["cut", "lean-bulk", "maintenance", "high-protein", "low-carb"];
+export const PRESET_ORDER: PresetId[] = ["cut", "lean-bulk", "maintenance", "high-protein"];
 
 export interface TargetSettings {
   preset: PresetId | "custom";
@@ -32,6 +31,13 @@ export const DEFAULT_TARGETS: TargetSettings = {
   tolerance: 10,
   values: { ...PRESETS["high-protein"].day },
 };
+
+/** The same settings aimed at another preset, per day or per meal as they were. */
+export function withPreset(t: TargetSettings, id: PresetId): TargetSettings {
+  const day = PRESETS[id].day;
+  const k = t.mode === "day" ? 1 : 1 / Math.max(1, t.meals);
+  return { ...t, preset: id, values: { kcal: Math.round(day.kcal * k), protein: Math.round(day.protein * k), carbs: Math.round(day.carbs * k), fat: Math.round(day.fat * k) } };
+}
 
 /** kcal implied by the macros at 4/4/9. */
 export const atwater = (m: Pick<Macros, "protein" | "carbs" | "fat">) => m.protein * 4 + m.carbs * 4 + m.fat * 9;

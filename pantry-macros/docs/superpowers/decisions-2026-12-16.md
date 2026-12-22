@@ -70,3 +70,5 @@ Every judgement call taken on your behalf, in order, with what it costs if it wa
 - Ruling: a dinner you skip moves to today and pushes later ones along.
 - Ruling: the colour strip on each dish is its ingredients by weight. It is decorative and hidden from screen readers; the list below says the same thing.
 - Known gap: at High protein, few vegetarian and no vegan dishes land within 10%.
+- Ruling: Low carb was replaced by Quick meals at the user's request. With real shops it had listed pasta, rice and toast as near misses. Anyone on it moves to High protein; custom numbers are untouched.
+- Ruling: a quick meal is 20 minutes or less with nothing left overnight, so overnight oats are not one.

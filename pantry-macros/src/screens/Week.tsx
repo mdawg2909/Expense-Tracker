@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { dayKey } from "../../shared/diary";
 import { refreshed } from "../../shared/kitchen";
-import { perMealTarget } from "../../shared/macros";
+import { fitAgainst, perMealTarget } from "../../shared/macros";
 import { verdict } from "../../shared/plate";
 import { aheadOf, planMeals } from "../../shared/plan";
 import { addLines, removeLines } from "../../shared/shopping";
@@ -10,7 +10,7 @@ import type { Recipe } from "../../shared/types";
 import { haptic } from "../haptic";
 import { contextOf } from "../kitchen";
 import { go } from "../nav";
-import { getState, update, useStore, type PlannedMeal, type WeekPlan } from "../store";
+import { getState, update, useStore, type PlannedMeal, type State, type WeekPlan } from "../store";
 import { Icon, Sheet, Stack, Stepper, Toggle } from "../ui";
 import { offerUndo } from "../undo";
 
@@ -23,6 +23,12 @@ function solve(servings: number, days: number, keep: (Recipe | null)[], not: str
   const { engine } = contextOf(s, Date.now());
   return planMeals({ ...engine, target: perMealTarget(s.targets), servings, days, keep, not });
 }
+
+/** Against today's target, which may have changed since the week was planned. */
+const offTarget = (r: Recipe, s: State) => {
+  const fit = fitAgainst(r.perServing, perMealTarget(s.targets), s.targets.tolerance);
+  return fit.within ? "" : `. ${verdict(fit)}`;
+};
 
 const recent = () => getState().diary.filter((e) => e.recipeId && Date.now() - e.at < 5 * DAY).map((e) => e.recipeId!);
 
@@ -80,7 +86,7 @@ export function Week(props: { onPlan: () => void; onOpen: (r: Recipe) => void })
         {ahead.map((m) => (
           <li key={m.day} class="week__row">
             <button class="week__hit" onClick={() => props.onOpen(refreshed(m.recipe, s.inventory, s.staples, s.spices))}>
-              <span class="week__day">{dayName(m.day, now)}{!m.recipe.fit.within && `. ${verdict(m.recipe.fit)}`}</span>
+              <span class="week__day">{dayName(m.day, now)}{offTarget(m.recipe, s)}</span>
               <span class="week__title">{m.recipe.title}</span>
               <Stack recipe={m.recipe} />
             </button>
