@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { sane } from "../shared/budget";
 import { DEFAULT_STAPLES } from "../shared/foods";
 import { DEFAULT_TARGETS, PRESETS, withPreset, type TargetSettings } from "../shared/macros";
 import type { Entry, Leftover } from "../shared/diary";
@@ -112,6 +113,7 @@ export function hydrate(data: object): State {
   if (!s.staples.includes("spices")) s.staples = [...s.staples, "spices"];
   // Low carb was dropped for Quick meals: anyone on it goes back to the default preset
   if (!(s.targets.preset === "custom" || s.targets.preset in PRESETS)) s.targets = withPreset(s.targets, "high-protein");
+  s.targets = sane(s.targets); // saved before targets had limits
   s.writing = false;
   s.saved = s.saved.map((r) => nameSpices(r));
   // a reload mid-read: those photos are waiting again, not reading

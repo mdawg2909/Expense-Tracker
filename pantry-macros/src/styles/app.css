@@ -164,7 +164,7 @@ body { min-height: 100dvh; overscroll-behavior-y: none; }
 .field__box input:hover, .input:hover { border-color: var(--color-ink-2); }
 .field__box input:focus-visible, .input:focus-visible { outline-color: var(--color-focus); border-color: var(--color-focus); }
 .input:disabled { background: var(--color-paper-2); color: var(--color-muted); cursor: not-allowed; }
-.input[aria-invalid] { border-color: var(--color-error); }
+.input[aria-invalid], .field__box input[aria-invalid] { border-color: var(--color-error); }
 .input--area { min-height: 12rem; padding: var(--space-sm) var(--space-md); line-height: 1.5; resize: vertical; font-family: var(--font-outlier); font-size: max(16px, var(--text-md)); }
 .field__unit { position: absolute; right: var(--space-md); top: 50%; transform: translateY(-50%); color: var(--color-muted); font-size: var(--text-sm); pointer-events: none; }
 .field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: end; }

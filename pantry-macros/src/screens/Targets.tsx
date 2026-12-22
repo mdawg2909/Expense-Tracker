@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "preact/hooks";
-import { atwater, consistency, PRESET_ORDER, PRESETS, withPreset, type TargetSettings } from "../../shared/macros";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { editTarget, partsOf, rangeFor } from "../../shared/budget";
+import { atwater, PRESET_ORDER, PRESETS, withPreset, type TargetSettings } from "../../shared/macros";
 import type { Macros } from "../../shared/foods";
-import { update, useStore } from "../store";
+import { getState, update, useStore } from "../store";
 import { Readout, Sheet, Stepper, Toggle } from "../ui";
 
 export function TargetsReadout(props: { target: Macros; resized: boolean; onEdit: () => void }) {
@@ -21,7 +22,7 @@ export function TargetsReadout(props: { target: Macros; resized: boolean; onEdit
   );
 }
 
-function PresetChips() {
+function PresetChips(props: { onPick: () => void }) {
   const s = useStore();
   // the chosen preset is always in view, not cut off at the edge
   const row = useRef<HTMLDivElement>(null);
@@ -33,7 +34,7 @@ function PresetChips() {
   return (
     <div class="chips" role="radiogroup" aria-label="Macro preset" ref={row}>
       {PRESET_ORDER.map((id) => (
-        <button key={id} class="chip" role="radio" aria-checked={s.targets.preset === id} onClick={() => applyPreset(id)}>
+        <button key={id} class="chip" role="radio" aria-checked={s.targets.preset === id} onClick={() => { applyPreset(id); props.onPick(); }}>
           {PRESETS[id].label}
         </button>
       ))}
@@ -45,7 +46,8 @@ function applyPreset(id: keyof typeof PRESETS) {
   update((s) => ({ targets: withPreset(s.targets, id) }));
 }
 
-const scale = (m: Macros, k: number): Macros => ({ kcal: Math.round(m.kcal * k), protein: Math.round(m.protein * k), carbs: Math.round(m.carbs * k), fat: Math.round(m.fat * k) });
+// not rounded, so switching to per meal and back gives the same day
+const scale = (m: Macros, k: number): Macros => ({ kcal: m.kcal * k, protein: m.protein * k, carbs: m.carbs * k, fat: m.fat * k });
 
 const FIELDS: { key: keyof Macros; label: string; unit: string }[] = [
   { key: "kcal", label: "Energy", unit: "kcal" },
@@ -57,24 +59,53 @@ const FIELDS: { key: keyof Macros; label: string; unit: string }[] = [
 export function TargetsSheet(props: { open: boolean; onClose: () => void }) {
   const s = useStore();
   const t = s.targets;
-  const check = consistency(t.values);
   const set = (patch: Partial<TargetSettings>) => update((st) => ({ targets: { ...st.targets, ...patch } }));
 
-  /** With calories hidden, they follow the macros, so the target always adds up. */
-  function setMacro(key: keyof Macros, v: number) {
-    const values = { ...t.values, [key]: v };
-    set({ preset: "custom", values: s.plate ? { ...values, kcal: Math.round(atwater(values)) } : values });
+  // a number counts once it is typed in full, so "2" on the way to "200" moves nothing
+  const [draft, setDraft] = useState<{ key: keyof Macros; text: string } | null>(null);
+  const [note, setNote] = useState("");
+  const heldAt = useRef(0);
+  const n = (v: number) => Math.round(v).toLocaleString("en-GB");
+  const allowed = (key: keyof Macros, values: Macros) => {
+    const [lo, hi] = rangeFor(values, key, partsOf(t), s.plate);
+    const f = FIELDS.find((x) => x.key === key)!;
+    const where = key === "kcal" ? (t.mode === "day" ? " a day" : " a meal") : s.plate ? "" : ` on ${n(values.kcal)} kcal`;
+    return `${f.label} can be ${n(lo)} to ${n(hi)} ${f.unit}${where}`;
+  };
+  const [lo, hi] = draft ? rangeFor(t.values, draft.key, partsOf(t), s.plate) : [0, 0];
+  const out = !!draft && draft.text !== "" && (Number(draft.text) < lo || Number(draft.text) > hi);
+
+  function commit() {
+    if (!draft) return;
+    setDraft(null);
+    const now = getState().targets;
+    if (draft.text.trim() === "" || !Number.isFinite(Number(draft.text)) || Number(draft.text) === Math.round(now.values[draft.key])) return setNote("");
+    const { values, held } = editTarget(now.values, draft.key, Number(draft.text), partsOf(now), s.plate);
+    set({ preset: "custom", values });
+    const f = FIELDS.find((x) => x.key === draft.key)!;
+    setNote(held ? `${f.label} set to ${n(values[draft.key])} ${f.unit}. ${allowed(draft.key, now.values)}.` : "");
+    if (held) heldAt.current = Date.now();
+  }
+
+  /** Closing right after a number was changed for you would hide that it was, so that tap only shows it. */
+  function close() {
+    commit();
+    if (Date.now() - heldAt.current < 600) return;
+    setNote("");
+    props.onClose();
   }
 
   function setMode(mode: "day" | "meal") {
-    if (mode === t.mode) return;
-    const k = mode === "meal" ? 1 / t.meals : t.meals;
-    set({ mode, values: scale(t.values, k) });
+    commit();
+    const now = getState().targets;
+    if (mode === now.mode) return;
+    setNote("");
+    set({ mode, values: scale(now.values, mode === "meal" ? 1 / now.meals : now.meals) });
   }
 
   return (
-    <Sheet open={props.open} title="Targets" onClose={props.onClose} tall actions={<button class="btn btn--primary btn--wide" onClick={props.onClose}>Done</button>}>
-      <PresetChips />
+    <Sheet open={props.open} title="Targets" onClose={close} tall actions={<button class="btn btn--primary btn--wide" onClick={close}>Done</button>}>
+      <PresetChips onPick={() => { setDraft(null); setNote(""); }} />
       <fieldset class="seg">
         <legend>Targets are</legend>
         <input type="radio" name="mode" id="mode-day" checked={t.mode === "day"} onChange={() => setMode("day")} />
@@ -94,11 +125,12 @@ export function TargetsSheet(props: { open: boolean; onClose: () => void }) {
                 inputMode="numeric"
                 min={0}
                 step={f.key === "kcal" ? 10 : 1}
-                value={Math.round(t.values[f.key])}
-                onInput={(e) => {
-                  const v = Number((e.target as HTMLInputElement).value);
-                  if (Number.isFinite(v)) setMacro(f.key, Math.max(0, v));
-                }}
+                value={draft?.key === f.key ? draft.text : Math.round(t.values[f.key])}
+                aria-invalid={(draft?.key === f.key && out) || undefined}
+                aria-describedby="targets-sum"
+                onInput={(e) => setDraft({ key: f.key, text: (e.target as HTMLInputElement).value })}
+                onBlur={commit}
+                onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
               />
               <span class="field__unit">{f.unit}</span>
             </span>
@@ -106,18 +138,13 @@ export function TargetsSheet(props: { open: boolean; onClose: () => void }) {
         ))}
       </div>
 
-      <Toggle label="Hide calories" hint="See each recipe as a split plate instead" checked={s.plate} onChange={(plate) => update(() => ({ plate }))} />
+      <p class={out || note ? "alert" : "note"} id="targets-sum" role="status">
+        {draft
+          ? `${allowed(draft.key, t.values)}.`
+          : note || (s.plate ? "Each macro is held to a share of the plate that can be eaten." : `${n(t.values.protein)} g protein, ${n(t.values.carbs)} g carbs and ${n(t.values.fat)} g fat make ${n(atwater(t.values))} kcal.`)}
+      </p>
 
-      {!check.ok && !s.plate && (
-        <div class="alert" role="status">
-          <p>
-            These macros add up to <strong class="num">{check.implied} kcal</strong> at 4, 4 and 9 kcal per gram, {Math.abs(Math.round(check.diffPct))}% {check.diffPct > 0 ? "more" : "less"} than your <span class="num">{Math.round(t.values.kcal)}</span> kcal.
-          </p>
-          <button class="btn btn--quiet btn--small" onClick={() => set({ values: { ...t.values, kcal: check.implied } })}>
-            Use {check.implied} kcal
-          </button>
-        </div>
-      )}
+      <Toggle label="Hide calories" hint="See each recipe as a split plate instead" checked={s.plate} onChange={(plate) => update(() => ({ plate }))} />
 
       <div class="row-field">
         <span>Tolerance, either way</span>
@@ -129,7 +156,7 @@ export function TargetsSheet(props: { open: boolean; onClose: () => void }) {
           <Stepper label="Meals a day" value={t.meals} min={1} max={6} onChange={(v) => set({ meals: v })} />
         </div>
       )}
-      <p class="fineprint">Presets are starting points for an adult who trains, about 80 kg. Change any number to suit you.</p>
+      <p class="fineprint">Presets are starting points for an adult who trains, about 80 kg. Change any number and the rest move to fit your calories: protein stays put, carbs and fat share what is left. The limits are general ones for adults, not medical advice.</p>
     </Sheet>
   );
 }

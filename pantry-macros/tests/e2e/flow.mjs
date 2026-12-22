@@ -114,13 +114,19 @@ for (const [w, h] of part === "flows" || part === "day" ? [] : sizes) {
       await page.getByRole("button", { name: "Leave cook mode" }).click();
       await page.getByRole("button", { name: "Close" }).last().click();
 
-      // Targets sheet with a custom value that does not add up.
+      // Targets sheet: a number that cannot fit the calories is held to one that does, and says so.
       await page.locator(".readout--button").click({ position: { x: 100, y: 12 } });
-      await page.locator(".field", { hasText: "Protein" }).locator("input").fill("260");
-      await page.locator(".alert").waitFor();
+      await page.locator(".field", { hasText: "Protein" }).locator("input").fill("5000");
+      await page.locator("#targets-sum.alert").waitFor();
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.getByText(/^Protein set to 270 g/).waitFor({ timeout: 3000 }).catch(() => failures.push(`${tag}: a protein target past the limit is not held at 270 g`));
       await shoot("5-targets");
       await check("targets");
+      const v = (await state(page)).targets.values;
+      if (Math.abs(v.protein * 4 + v.carbs * 4 + v.fat * 9 - v.kcal) > 5 || v.kcal !== 2400) failures.push(`${tag}: targets do not add up: ${JSON.stringify(v)}`);
+      await page.waitForTimeout(650);
       await page.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("dialog").waitFor({ state: "detached", timeout: 3000 }).catch(() => failures.push(`${tag}: Targets does not close`));
 
       // a new tab starts at its top, not at the last tab's scroll position
       await page.waitForFunction(() => (scrollTo(0, 400), scrollY > 300));

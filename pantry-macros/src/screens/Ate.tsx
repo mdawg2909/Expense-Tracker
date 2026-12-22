@@ -1,5 +1,6 @@
 /** Logging food: a portion of what you just cooked, or anything else you ate. */
 import { useEffect, useState } from "preact/hooks";
+import { snackProblem } from "../../shared/budget";
 import { ateRecipe, keepLeftovers, readSnack, type Entry } from "../../shared/diary";
 import type { Macros } from "../../shared/foods";
 import { atwater } from "../../shared/macros";
@@ -75,6 +76,7 @@ export function SnackSheet(props: { open: boolean; onClose: () => void }) {
   const read = numbers ? null : readSnack(text);
   const typed: Macros = { kcal: Number(n.kcal) || 0, protein: Number(n.protein) || 0, carbs: Number(n.carbs) || 0, fat: Number(n.fat) || 0 };
   if (!typed.kcal) typed.kcal = atwater(typed);
+  const problem = numbers ? snackProblem(typed) : null;
   const macros = numbers ? typed : read?.macros;
   const again = [...new Map([...s.diary].reverse().filter((e) => !e.recipeId).map((e) => [e.title, e])).values()].slice(0, 5);
 
@@ -93,7 +95,7 @@ export function SnackSheet(props: { open: boolean; onClose: () => void }) {
       title="What did you eat?"
       onClose={props.onClose}
       actions={
-        <button class="btn btn--primary btn--wide" disabled={!macros || macros.kcal <= 0} onClick={() => log({ title: numbers ? text.trim() || "Something else" : read!.title, macros: macros! })}>
+        <button class="btn btn--primary btn--wide" disabled={!macros || macros.kcal <= 0 || problem !== null} onClick={() => log({ title: numbers ? text.trim() || "Something else" : read!.title, macros: macros! })}>
           Log it
         </button>
       }
@@ -115,6 +117,15 @@ export function SnackSheet(props: { open: boolean; onClose: () => void }) {
             </label>
           ))}
         </div>
+      )}
+      {problem && (
+        <p class="alert" role="status">
+          {problem === "size"
+            ? "That is too much for one thing you ate. Check the numbers, and that they are for your portion."
+            : s.plate
+              ? "Those numbers do not add up. Check them against the packet."
+              : `Those macros come to ${Math.round(atwater(typed))} kcal, well over the ${Math.round(typed.kcal)} you typed. Check them against the packet.`}
+        </p>
       )}
       {read && (
         <div aria-live="polite" class="block">
