@@ -69,12 +69,32 @@ export function TodayScreen() {
     <section class="screen" aria-labelledby="today-h">
       <header class="screen__head">
         <h1 id="today-h">Today</h1>
-        <button class="icon-btn" aria-label="Preferences" onClick={() => setSheet("prefs")}>
-          <Icon.settings />
-        </button>
+        <span class="screen__tools">
+          <button class="btn btn--quiet btn--small" onClick={() => setSheet("snack")}>
+            <Icon.plus /> Log food
+          </button>
+          <button class="icon-btn" aria-label="Preferences" onClick={() => setSheet("prefs")}>
+            <Icon.settings />
+          </button>
+        </span>
       </header>
 
-      <Readout compact target={next.left} eaten={eaten} day={dayTarget(s.targets)} tolerance={s.targets.tolerance} caption={next.done ? "Today is covered" : entries.length ? `Left today, ${next.mealsLeft} ${next.mealsLeft === 1 ? "meal" : "meals"} to go` : `Today, over ${s.targets.meals} meals`} onEdit={() => setSheet("targets")} />
+      <Readout compact target={next.left} eaten={eaten} day={dayTarget(s.targets)} tolerance={s.targets.tolerance} caption={next.done ? "Today is covered" : entries.length ? `Left today, ${next.mealsLeft} ${next.mealsLeft === 1 ? "meal" : "meals"} to go` : `Target for today, ${s.targets.meals} ${s.targets.meals === 1 ? "meal" : "meals"}`} onEdit={() => setSheet("targets")} />
+
+      {empty && (
+        <section class="start" aria-labelledby="start-h">
+          <h2 id="start-h">What have you got in?</h2>
+          <p>Scan a receipt and this picks meals from your own food.</p>
+          <div class="pick__actions">
+            <a class="btn btn--primary btn--grow" href="#scan" onClick={go("scan")}>
+              Scan a receipt
+            </a>
+            <a class="btn btn--quiet" href="#scan/type" onClick={go("scan/type")}>
+              Type a list
+            </a>
+          </div>
+        </section>
+      )}
 
       {s.leftovers.length > 0 && (
         <section class="block" aria-labelledby="left-h">
@@ -119,7 +139,7 @@ export function TodayScreen() {
           <p class="pick__why">{why(pick, soon, s.people)}</p>
           <Figures macros={pick.perServing} plate={s.plate} minutes={pick.minutes} />
           <div class="pick__actions">
-            <button class="btn btn--primary btn--grow" onClick={() => setOpen(pick)}>
+            <button class={`btn btn--grow ${empty ? "btn--quiet" : "btn--primary"}`} onClick={() => setOpen(pick)}>
               {pick.extras.length ? "See recipe" : "Cook this"}
             </button>
             {list.length > 1 && (
@@ -131,11 +151,22 @@ export function TodayScreen() {
         </article>
       )}
 
-      {empty && (
-        <p class="note">
-          Got food in? <a href="#scan" onClick={go("scan")}>Scan a receipt</a> and this picks from what you have.
-        </p>
-      )}
+      <Week onPlan={() => setSheet("plan")} onOpen={setOpen} />
+
+      {s.diary.length > 0 && <section class="block" aria-labelledby="ate-h">
+        <h2 class="list-head" id="ate-h">
+          <span>Eaten today</span>
+        </h2>
+        {entries.length > 0 && (
+          <ul class="rows" role="list">
+            {entries.map((e) => (
+              <EntryRow key={e.id} entry={e} plate={s.plate} onRemove={() => drop("diary", e.id, `Removed ${e.title}`)} />
+            ))}
+          </ul>
+        )}
+        {entries.length === 0 && <p class="note">Nothing logged yet today.</p>}
+        <Earlier diary={s.diary} now={now} plate={s.plate} />
+      </section>}
 
       {fast.length > 0 && (
         <section class="block" aria-labelledby="quick-h">
@@ -160,25 +191,6 @@ export function TodayScreen() {
           </ul>
         </section>
       )}
-
-      <Week onPlan={() => setSheet("plan")} onOpen={setOpen} />
-
-      <section class="block" aria-labelledby="ate-h">
-        <h2 class="list-head" id="ate-h">
-          <span>Eaten today</span>
-        </h2>
-        {entries.length > 0 && (
-          <ul class="rows" role="list">
-            {entries.map((e) => (
-              <EntryRow key={e.id} entry={e} plate={s.plate} onRemove={() => drop("diary", e.id, `Removed ${e.title}`)} />
-            ))}
-          </ul>
-        )}
-        <button class="btn btn--quiet btn--wide" onClick={() => setSheet("snack")}>
-          <Icon.plus /> Add something you ate
-        </button>
-        <Earlier diary={s.diary} now={now} plate={s.plate} />
-      </section>
 
       <RecipeSheet recipe={open} target={next.target} tolerance={s.targets.tolerance} onClose={() => setOpen(null)} />
       <TargetsSheet open={sheet === "targets"} onClose={() => setSheet(null)} />

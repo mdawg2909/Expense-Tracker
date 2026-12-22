@@ -22,7 +22,7 @@ function setJob(id: string, patch: Partial<PhotoJob>) {
  * One scan session: every photo (or list) read since the queue last went
  * quiet. Its adds share one undo, so "Undo" takes back the whole scan.
  */
-let session: { undo: UndoRecord; added: number } | null = null;
+let session: { id: string; undo: UndoRecord; added: number } | null = null;
 
 /** Sure items go straight into the pantry; the rest wait on Scan. */
 function takeIn(res: ScanResponse, soft = false): { added: number; check: number } {
@@ -31,17 +31,18 @@ function takeIn(res: ScanResponse, soft = false): { added: number; check: number
   const { inventory, undo } = addToPantry(before.inventory, sure);
   const known = new Set(before.check.map((i) => (i.raw ? lineKey(i.raw) : i.name)));
   const fresh = check.filter((i) => !known.has(i.raw ? lineKey(i.raw) : i.name));
+  const batch = session?.id ?? uid();
   update((s) => ({
     inventory,
     check: [...s.check, ...fresh],
-    history: [{ id: uid(), at: Date.now(), kind: res.kind, count: res.items.length, names: res.items.slice(0, 6).map((i) => i.name), dropped: leftOutAsNotFood(res.dropped) }, ...s.history].slice(0, 50),
+    history: [{ id: uid(), at: Date.now(), kind: res.kind, count: res.items.length, names: res.items.slice(0, 6).map((i) => i.name), dropped: leftOutAsNotFood(res.dropped), batch, added: sure.length }, ...s.history].slice(0, 50),
   }));
   if (sure.length) {
-    session = session ? { undo: { steps: [...session.undo.steps, ...undo.steps] }, added: session.added + sure.length } : { undo, added: sure.length };
+    session = session ? { id: batch, undo: { steps: [...session.undo.steps, ...undo.steps] }, added: session.added + sure.length } : { id: batch, undo, added: sure.length };
     const whole = session.undo;
     const waiting = getState().check.length;
     offerUndo(`Added ${session.added} ${session.added === 1 ? "item" : "items"}${waiting ? `. ${waiting} to check on Scan` : ""}`, () => {
-      update((s) => ({ inventory: applyUndo(s.inventory, whole) }));
+      update((s) => ({ inventory: applyUndo(s.inventory, whole), history: s.history.map((h) => (h.batch === batch ? { ...h, added: 0 } : h)) }));
       session = null;
     });
     haptic();

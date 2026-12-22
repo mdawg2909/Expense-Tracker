@@ -10,16 +10,14 @@ export function TargetsReadout(props: { target: Macros; resized: boolean; onEdit
   const target = props.target;
   const name = t.preset === "custom" ? "Custom" : PRESETS[t.preset].label;
   return (
-    <>
-      <Readout
-        target={target}
-        compact
-        tolerance={t.tolerance}
-        caption={props.resized ? "Next meal, resized for today" : `${name}, per meal, ±${t.tolerance}%`}
-        onEdit={props.onEdit}
-      />
-      <PresetChips />
-    </>
+    <Readout
+      target={target}
+      compact
+      slim
+      tolerance={t.tolerance}
+      caption={props.resized ? "Next meal, resized for today" : `${name}, per meal, ±${t.tolerance}%`}
+      onEdit={props.onEdit}
+    />
   );
 }
 

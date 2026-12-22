@@ -3,9 +3,10 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const out = new URL("../public/ocr/", import.meta.url).pathname;
+const out = fileURLToPath(new URL("../public/ocr/", import.meta.url));
 const tjs = dirname(require.resolve("tesseract.js/package.json"));
 const core = dirname(require.resolve("tesseract.js-core/package.json"));
 const lang = dirname(require.resolve("@tesseract.js-data/eng/package.json"));

@@ -2,6 +2,7 @@ import { ingredientRows, shortfall } from "../../shared/kitchen";
 import { addLines, type ShopLine } from "../../shared/shopping";
 import { haptic } from "../haptic";
 import { offerUndo } from "../undo";
+import { isTraybake } from "../../shared/traybakes";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Macros } from "../../shared/foods";
 import type { Recipe } from "../../shared/types";
@@ -10,7 +11,7 @@ import { writeMine } from "./MineSheet";
 import { AteSheet } from "./Ate";
 import { Icon, Readout, Sheet, Stack, Stepper, grams } from "../ui";
 
-export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tolerance: number; onClose: () => void }) {
+export function RecipeSheet(props: { recipe: Recipe | null; batch?: number; target: Macros; tolerance: number; onClose: () => void }) {
   const s = useStore();
   const [servings, setServings] = useState(1);
   const [cooking, setCooking] = useState(false);
@@ -18,7 +19,7 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
   const r = props.recipe;
   // planned dinners open at the amount you planned
   useEffect(() => {
-    setServings(s.plan?.meals.some((m) => !m.done && m.recipe.id === r?.id) ? s.plan.servings : s.people);
+    setServings(s.plan?.meals.some((m) => !m.done && m.recipe.id === r?.id) ? s.plan.servings : props.batch ?? s.people);
     setAte(false);
   }, [r?.id]);
   if (!r) return null;
@@ -83,6 +84,13 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
         {servings > 1 && (
           <p class="note num">
             All {servings} servings: {!s.plate && `${Math.round(total("kcal"))} kcal, `}{Math.round(total("protein"))} g protein, {Math.round(total("carbs"))} g carbs, {Math.round(total("fat"))} g fat.
+          </p>
+        )}
+
+        {isTraybake(r) && servings > 1 && (
+          <p class="note">
+            {servings > 2 && "Use two trays: crowded food steams instead of crisping. "}
+            It keeps two days in the fridge, so freeze any portions beyond that. Add sauce, yoghurt or cheese to each portion as you eat it.
           </p>
         )}
 

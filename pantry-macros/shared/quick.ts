@@ -1,5 +1,5 @@
 /** Dinner on the table in 20 minutes, in the order it helps to see it. */
-import { enoughProtein, mealAt } from "./plan";
+import { enoughProtein, leadOf, mealAt } from "./plan";
 import { suggestRecipes, type EngineInput } from "./recipes";
 import type { Recipe } from "./types";
 
@@ -14,10 +14,10 @@ export interface Quick {
   twenty: Recipe[];
 }
 
-/** `yours` are your own recipes. What you can cook now first; within each, the right meal for the hour, on target, the shortest shop, the shortest cook. */
+/** `yours` are your own recipes. What you can cook now first; within each, the right meal for the hour, on target, the shortest shop, chicken before beef and fish, the shortest cook. */
 export function quickMeals(engine: Omit<EngineInput, "allowExtras" | "browse">, hour: number, yours: Recipe[] = []): Quick {
   const meal = mealAt(hour);
-  const score = (r: Recipe) => (!r.meal || r.meal.includes(meal) ? 0 : 1000) + (r.fit.within ? 0 : 100 + Math.min(99, r.fit.worstPct)) + r.extras.length * 10 + r.minutes / 10;
+  const score = (r: Recipe) => (!r.meal || r.meal.includes(meal) ? 0 : 1000) + (r.fit.within ? 0 : 100 + Math.min(99, r.fit.worstPct)) + r.extras.length * 10 + { chicken: 0, other: 3, less: 6 }[leadOf(r)] + r.minutes / 10;
   const best = (rs: Recipe[]) => rs.filter((r) => isQuick(r) && (r.origin === "mine" || enoughProtein(r, engine.tolerance))).sort((a, b) => score(a) - score(b));
   // from your own food alone: the full library adds nice-to-haves, such as a lime, that would hide a dish you can cook
   const ready = best([...yours, ...suggestRecipes({ ...engine, allowExtras: false })]).filter((r) => r.extras.length === 0);

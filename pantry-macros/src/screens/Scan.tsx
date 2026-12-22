@@ -1,7 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { describeQty, NOT_FOOD } from "../../shared/receipt";
+import { justScanned } from "../../shared/scans";
 import type { InventoryItem } from "../../shared/types";
 import { forget, remember } from "../learned";
+import { go } from "../nav";
 import { getPhoto } from "../photos";
 import { acceptChecked, addBack, addFiles, dropChecked, processQueue, removeJob, retry, serverHasAi, submitText } from "../scanFlow";
 import { useStore, type PhotoJob } from "../store";
@@ -18,13 +20,15 @@ const WHY: Record<string, string> = {
 
 export function ScanScreen() {
   const s = useStore();
-  const [typing, setTyping] = useState(false);
+  const [typing, setTyping] = useState(location.hash === "#scan/type"); // "Type a list" on Today
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [fixing, setFixing] = useState<InventoryItem | null>(null);
 
   const [ai, setAi] = useState(false);
   useEffect(() => {
+    // the address goes back to Scan, so a reload does not open the list again
+    if (location.hash === "#scan/type") history.replaceState(null, "", "#scan");
     void processQueue(); // photos left waiting from last time
     void serverHasAi().then(setAi);
   }, []);
@@ -47,6 +51,9 @@ export function ScanScreen() {
   const last = s.history[0];
   const leftOut = (last?.dropped ?? []).filter((d) => d.why in WHY);
   const quiet = s.photos.length === 0 && s.check.length === 0;
+  const reading = s.photos.some((p) => p.status === "queued" || p.status === "reading");
+  const done = reading ? null : justScanned(s.history, Date.now());
+  const earlier = s.history.filter((h) => !done || h.batch !== done.batch);
   const artifact = import.meta.env.MODE === "artifact";
 
   return (
@@ -55,7 +62,7 @@ export function ScanScreen() {
         <h1 id="scan-h">Scan</h1>
       </header>
 
-      {quiet && !notice && (
+      {quiet && !notice && !done && (
         <p class="lead">
           {artifact
             ? "Copy the text of a receipt with Live Text in the Camera or Photos app, then paste it here. Or type what you have."
@@ -65,16 +72,36 @@ export function ScanScreen() {
         </p>
       )}
       {quiet && s.history.length === 0 && (
-        <ol class="slip" aria-label="What happens to a receipt">
+        <>
+        <h2 class="list-head" id="slip-h">How it reads your receipt</h2>
+        <ol class="slip" aria-labelledby="slip-h">
           <li><span class="row__raw">CHKN BRST FLT 1KG</span><span class="slip__to">Chicken breast, 1 kg</span></li>
           <li><span class="row__raw">BRCCLI 360G</span><span class="slip__to">Broccoli, 360 g</span></li>
           <li><span class="row__raw">CARRIER BAG</span><span class="slip__to slip__to--out">Left out</span></li>
         </ol>
+        </>
       )}
       {notice && (
         <p class="lead" role="status">
           {notice}
         </p>
+      )}
+
+      {done && (
+        <section class="start" aria-labelledby="done-h">
+          <h2 id="done-h">
+            {done.added} {done.added === 1 ? "item" : "items"} added
+          </h2>
+          <p>{s.check.length ? `Your pantry is up to date, apart from ${s.check.length === 1 ? "one line" : `${s.check.length} lines`} to check below.` : "Your pantry is up to date."}</p>
+          <div class="pick__actions">
+            <a class="btn btn--primary btn--grow" href="#recipes" onClick={go("recipes")}>
+              See meals you can make
+            </a>
+            <a class="btn btn--quiet" href="#pantry" onClick={go("pantry")}>
+              Pantry
+            </a>
+          </div>
+        </section>
       )}
 
       {s.photos.length > 0 && (
@@ -143,13 +170,13 @@ export function ScanScreen() {
         </details>
       )}
 
-      {quiet && s.history.length > 0 && (
+      {quiet && earlier.length > 0 && (
         <>
           <h2 class="list-head">
             <span>Earlier scans</span>
           </h2>
           <ul class="rows" role="list">
-            {s.history.slice(0, 12).map((h) => (
+            {earlier.slice(0, 12).map((h) => (
               <li key={h.id} class="row">
                 <div class="row__hit">
                   <span class="row__main">
@@ -170,12 +197,12 @@ export function ScanScreen() {
 
       <Dock>
         {artifact ? (
-          <button class="btn btn--primary btn--wide" onClick={() => setTyping(true)}>
+          <button class={`btn btn--wide ${done ? "btn--quiet" : "btn--primary"}`} onClick={() => setTyping(true)}>
             Paste or type your food
           </button>
         ) : (
           <>
-            <label class="btn btn--primary btn--wide">
+            <label class={`btn btn--wide ${done ? "btn--quiet" : "btn--primary"}`}>
               <input class="visually-hidden" type="file" accept="image/*" capture="environment" onChange={onFiles} />
               Take a photo
             </label>

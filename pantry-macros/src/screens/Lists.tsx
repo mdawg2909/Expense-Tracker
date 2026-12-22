@@ -3,8 +3,10 @@ import { addToPantry, applyUndo } from "../../shared/pantry";
 import { bought, buyAmount, listText, typedLine, type ShopItem } from "../../shared/shopping";
 import { haptic } from "../haptic";
 import { getState, update, useStore } from "../store";
-import { Icon } from "../ui";
+import { Dock, Icon } from "../ui";
 import { offerUndo } from "../undo";
+import { pickOut, putBack } from "../../shared/select";
+import { SelectTools, useSelecting } from "../select";
 
 export function ShopScreen() {
   const s = useStore();
@@ -12,6 +14,16 @@ export function ShopScreen() {
   const [shared, setShared] = useState<string | null>(null);
   const open = s.shopping.filter((i) => !i.done);
   const done = s.shopping.filter((i) => i.done);
+
+  const sel = useSelecting(s.shopping);
+
+  function remove(ids: Set<string>) {
+    const { left, gone } = pickOut(getState().shopping, ids);
+    update(() => ({ shopping: left }));
+    offerUndo(`Removed ${gone.length} ${gone.length === 1 ? "item" : "items"}`, () => update((st) => ({ shopping: putBack(st.shopping, gone) })));
+    haptic();
+    sel.stop();
+  }
 
   async function share() {
     const text = listText(s.shopping);
@@ -53,13 +65,41 @@ export function ShopScreen() {
   const known = done.some((i) => i.foodId);
 
   return (
-    <section class="screen" aria-labelledby="shop-h">
+    <section class={`screen${sel.on ? " screen--dock" : ""}`} aria-labelledby="shop-h">
       <header class="screen__head">
         <h1 id="shop-h">Shopping</h1>
-        <button class="btn btn--quiet btn--small" onClick={share} disabled={open.length === 0}>
-          <Icon.share /> Share
-        </button>
+        <div class="screen__tools">
+          <SelectTools sel={sel} count={s.shopping.length} />
+          {!sel.on && (
+            <button class="btn btn--quiet btn--small" onClick={share} disabled={open.length === 0}>
+              <Icon.share /> Share
+            </button>
+          )}
+        </div>
       </header>
+      {sel.on ? (
+        <>
+          <ul class="rows" role="list">
+            {[...open, ...done].map((i) => (
+              <li key={i.id} class="row">
+                <label class="row__hit row__hit--check">
+                  <input type="checkbox" checked={sel.ids.has(i.id)} onChange={() => sel.toggle(i.id)} />
+                  <span class="row__main">
+                    <span class="row__name">{i.name}</span>
+                    {i.done && <span class="row__sub">In the basket</span>}
+                  </span>
+                  {buyAmount(i) && <span class="row__qty">{buyAmount(i)}</span>}
+                </label>
+              </li>
+            ))}
+          </ul>
+          <Dock>
+            <button class="btn btn--primary btn--wide" disabled={!sel.ids.size} onClick={() => remove(sel.ids)}>
+              Remove{sel.ids.size ? ` ${sel.ids.size}` : ""}
+            </button>
+          </Dock>
+        </>
+      ) : <>
       {shared && <p class="note" role="status">{shared}</p>}
       <form class="add-row" onSubmit={add}>
         <label class="visually-hidden" for="shop-add">
@@ -94,7 +134,7 @@ export function ShopScreen() {
         <>
           <h2 class="list-head">
             <span>In the basket</span>
-            <button class="link-btn" onClick={() => update((st) => ({ shopping: st.shopping.filter((i) => !i.done) }))}>
+            <button class="link-btn" onClick={() => remove(new Set(done.map((i) => i.id)))}>
               Clear
             </button>
           </h2>
@@ -117,6 +157,7 @@ export function ShopScreen() {
           )}
         </>
       )}
+      </>}
     </section>
   );
 }

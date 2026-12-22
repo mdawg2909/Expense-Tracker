@@ -9,6 +9,9 @@ import type { InventoryItem, Unit } from "../../shared/types";
 import { getState, uid, update, useStore } from "../store";
 import { Dock, Sheet, Toggle } from "../ui";
 import { offerUndo } from "../undo";
+import { pickOut, putBack } from "../../shared/select";
+import { SelectTools, useSelecting } from "../select";
+import { haptic } from "../haptic";
 
 export function PantryScreen() {
   const s = useStore();
@@ -18,12 +21,34 @@ export function PantryScreen() {
   const sure = s.inventory.filter((i) => !i.uncertain);
   const soon = sure.filter((i) => isSoon(i, now));
   const groups = [{ label: "Use first", items: soon }, ...shelves(sure.filter((i) => !soon.includes(i)))].filter((g) => g.items.length);
+  const sel = useSelecting(s.inventory);
+  const many = `${sel.ids.size} ${sel.ids.size === 1 ? "item" : "items"}`;
+  const row = (i: InventoryItem, fresh?: string | null) => <ItemRow key={i.id} item={i} fresh={fresh} onEdit={() => setEditing(i)} picked={sel.on ? sel.ids.has(i.id) : undefined} onPick={() => sel.toggle(i.id)} />;
+
+  function removePicked() {
+    const { left, gone } = pickOut(getState().inventory, sel.ids);
+    update(() => ({ inventory: left }));
+    offerUndo(`Removed ${many}`, () => update((st) => ({ inventory: putBack(st.inventory, gone) })));
+    haptic();
+    sel.stop();
+  }
+  function freezePicked() {
+    const was = getState().inventory.filter((i) => sel.ids.has(i.id) && !i.frozen).map((i) => i.id);
+    const set = (frozen: true | undefined) => update((st) => ({ inventory: st.inventory.map((i) => (was.includes(i.id) ? { ...i, frozen } : i)) }));
+    set(true);
+    offerUndo(`Moved ${many} to the freezer`, () => set(undefined));
+    haptic();
+    sel.stop();
+  }
   const stapleFoods = FOODS.filter((f) => f.id !== "spices" && (f.role === "fat" || f.role === "flavour"));
 
   return (
     <section class="screen screen--dock" aria-labelledby="pantry-h">
       <header class="screen__head">
         <h1 id="pantry-h">Pantry</h1>
+        <div class="screen__tools">
+          <SelectTools sel={sel} count={s.inventory.length} />
+        </div>
       </header>
 
       {s.inventory.length === 0 && (
@@ -43,9 +68,7 @@ export function PantryScreen() {
             <span class="list-head__count num">{check.length}</span>
           </h2>
           <ul class="rows" role="list">
-            {check.map((i) => (
-              <ItemRow key={i.id} item={i} onEdit={() => setEditing(i)} />
-            ))}
+            {check.map((i) => row(i))}
           </ul>
         </>
       )}
@@ -56,9 +79,7 @@ export function PantryScreen() {
             <span class="list-head__count num">{g.items.length}</span>
           </h2>
           <ul class="rows" role="list">
-            {g.items.map((i) => (
-              <ItemRow key={i.id} item={i} fresh={freshNote(i, now)} onEdit={() => setEditing(i)} />
-            ))}
+            {g.items.map((i) => row(i, freshNote(i, now)))}
           </ul>
         </section>
       ))}
@@ -100,9 +121,18 @@ export function PantryScreen() {
       </details>
 
       <Dock>
-        <button class="btn btn--quiet btn--wide" onClick={() => setEditing({ id: "", foodId: null, name: "", quantity: null, unit: "g", grams: null, uncertain: false, source: "manual" })}>
+        {sel.on ? (
+          <div class="dock__row">
+            <button class="btn btn--quiet" disabled={!sel.ids.size} onClick={freezePicked}>
+              Freeze{sel.ids.size ? ` ${sel.ids.size}` : ""}
+            </button>
+            <button class="btn btn--primary" disabled={!sel.ids.size} onClick={removePicked}>
+              Remove{sel.ids.size ? ` ${sel.ids.size}` : ""}
+            </button>
+          </div>
+        ) : <button class="btn btn--quiet btn--wide" onClick={() => setEditing({ id: "", foodId: null, name: "", quantity: null, unit: "g", grams: null, uncertain: false, source: "manual" })}>
           Add an item
-        </button>
+        </button>}
       </Dock>
 
       <EditSheet item={editing} onClose={() => setEditing(null)} />
@@ -110,11 +140,30 @@ export function PantryScreen() {
   );
 }
 
-function ItemRow(props: { item: InventoryItem; fresh?: string | null; onEdit: () => void }) {
+/** A row opens the item; while selecting (`picked` is set) it ticks it instead. */
+function ItemRow(props: { item: InventoryItem; fresh?: string | null; onEdit: () => void; picked?: boolean; onPick: () => void }) {
   const i = props.item;
+  const body = <ItemBody item={i} fresh={props.fresh} />;
   return (
     <li class={`row${i.uncertain ? " row--check" : ""}`}>
-      <button class="row__hit" onClick={props.onEdit}>
+      {props.picked == null ? (
+        <button class="row__hit" onClick={props.onEdit}>
+          {body}
+        </button>
+      ) : (
+        <label class="row__hit row__hit--check">
+          <input type="checkbox" checked={props.picked} onChange={props.onPick} />
+          {body}
+        </label>
+      )}
+    </li>
+  );
+}
+
+function ItemBody(props: { item: InventoryItem; fresh?: string | null }) {
+  const i = props.item;
+  return (
+    <>
         <span class="row__main">
           <span class="row__name">
             <span class="dot-food" style={{ background: `var(--food-${i.foodId ?? "other"}, var(--food-other))` }} aria-hidden="true" />
@@ -126,8 +175,7 @@ function ItemRow(props: { item: InventoryItem; fresh?: string | null; onEdit: ()
           {i.raw && i.uncertain && <span class="row__raw">{i.raw.replace(/\s+/g, " ")}</span>}
         </span>
         <span class="row__qty">{describeQty(i)}</span>
-      </button>
-    </li>
+    </>
   );
 }
 

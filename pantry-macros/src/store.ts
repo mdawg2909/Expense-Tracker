@@ -16,6 +16,8 @@ export interface ScanRecord {
   count: number;
   names: string[];
   dropped?: { line: string; why: string }[]; // lines left out as not food
+  batch?: string; // photos read in one go share a batch
+  added?: number; // how many went straight into the pantry
 }
 
 export interface PhotoJob {

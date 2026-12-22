@@ -49,6 +49,9 @@ for (const [w, h] of part === "flows" || part === "day" ? [] : sizes) {
       // The app opens on Today, with one dish to cook, and stays light even when the phone is in dark mode.
       await page.getByRole("heading", { name: "Today", level: 1 }).waitFor({ timeout: 5000 }).catch(() => failures.push(`${tag}: the app does not open on Today`));
       if ((await page.locator(".pick__title").count()) !== 1) failures.push(`${tag}: Today does not offer a dish`);
+      // with nothing in, scanning is the main action, and the only filled button
+      const primary = await page.locator(".screen .btn--primary").allInnerTexts();
+      if (primary.length !== 1 || primary[0].trim() !== "Scan a receipt") failures.push(`${tag}: first open leads with ${primary.join(", ") || "nothing"}, not Scan a receipt`);
       await shoot("0-today");
       await check("today empty");
       const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -57,17 +60,18 @@ for (const [w, h] of part === "flows" || part === "day" ? [] : sizes) {
       await page.goto(base + "/#recipes");
       await page.getByRole("heading", { name: "Recipes", level: 1 }).waitFor();
       // Recipes are grouped by cuisine, and one tap narrows the list to a cuisine.
-      const cuisines = page.getByRole("group", { name: "Cuisine" });
+      const cuisines = page.getByLabel("Cuisine", { exact: true });
       if (!(await cuisines.count())) failures.push(`${tag}: no cuisine choices on Recipes`);
+      if (await page.getByRole("radiogroup", { name: "Macro preset" }).count()) failures.push(`${tag}: the macro presets still sit above the recipes`);
       else {
         const headsAll = await page.locator(".cuisine").count();
         if (headsAll < 8) failures.push(`${tag}: only ${headsAll} cuisine sections`);
-        await cuisines.getByRole("button", { name: /^Indian/ }).click();
+        await cuisines.selectOption("Indian");
         const heads = await page.locator(".cuisine .list-head span:first-child").allInnerTexts();
         if (heads.length !== 1 || heads[0] !== "Indian") failures.push(`${tag}: picking Indian shows ${heads.join(", ")}`);
         await shoot("0-recipes-indian");
         await check("recipes by cuisine");
-        await cuisines.getByRole("button", { name: /^Every cuisine/ }).click();
+        await cuisines.selectOption("");
       }
       await page.goto(base + "/#scan");
       await shoot("1-scan-empty");
@@ -87,6 +91,13 @@ for (const [w, h] of part === "flows" || part === "day" ? [] : sizes) {
       if (st.check.length !== 1 || !/PRVNCL/.test(st.check[0].raw)) failures.push(`${tag}: the doubtful line did not wait on Scan`);
       await shoot("2-recipes-added");
       await check("recipes");
+      if (text === 100) {
+        // two whole recipes fit between the controls and the tab bar
+        const second = await page.locator(".label").nth(1).boundingBox();
+        if (!second || second.y + second.height > h - 58) failures.push(`${tag}: the second recipe ends at ${Math.round(second ? second.y + second.height : -1)}, below the tab bar`);
+      }
+      const lead = await page.locator(".label__title").first().innerText();
+      if (!/chicken/i.test(lead)) failures.push(`${tag}: with chicken in, the list leads with ${lead}`);
       const onTarget = Number(await page.locator(".list-head").first().locator(".list-head__count").textContent());
       if (onTarget < 3) failures.push(`${tag}: only ${onTarget} recipes on target`);
 
@@ -118,6 +129,10 @@ for (const [w, h] of part === "flows" || part === "day" ? [] : sizes) {
       if (await page.evaluate(() => scrollY) > 0) failures.push(`${tag}: Pantry opened part way down the page`);
       await page.goto(base + "/#scan");
       await page.getByRole("heading", { name: "Check" }).waitFor();
+      // the scan says what it did, and leads on to cooking
+      if (!(await page.getByRole("heading", { name: "18 items added" }).count())) failures.push(`${tag}: Scan does not say what went into the pantry`);
+      const next = await page.locator(".screen .btn--primary").allInnerTexts();
+      if (next.length !== 1 || next[0].trim() !== "See meals you can make") failures.push(`${tag}: after a scan the main action is ${next.join(", ")}`);
       await shoot("6-scan-check");
       await check("scan with a line to check");
       await page.goto(base + "/#pantry");
@@ -139,10 +154,15 @@ if (part !== "day") {
   await page.getByRole("button", { name: "Type a list" }).click();
   await page.locator("textarea").fill(receipt);
   await page.getByRole("button", { name: "Add to pantry" }).click();
+  // every cuisine leads with chicken too, when a chicken dish needs no bigger a shop
+  await page.getByRole("button", { name: "All recipes" }).click();
+  const british = await page.locator(".cuisine", { has: page.getByRole("heading", { name: /^British/ }) }).locator(".label__title").first().innerText();
+  if (!/chicken/i.test(british)) failures.push(`All: British leads with ${british}`);
   await page.getByRole("button", { name: "Undo" }).click();
   const after = await state(page);
   if (after.inventory.length !== 0) failures.push(`undo left ${after.inventory.length} items in the pantry`);
   await page.goto(base + "/#scan");
+  if (await page.getByRole("heading", { name: /items added/ }).count()) failures.push("Scan still says items were added after an undo");
   // Skip takes a line off once; it is read again next time
   await page.getByRole("button", { name: "Skip" }).click();
   if ((await state(page)).check.length !== 0) failures.push("skip did not take the line off the Check card");
@@ -192,6 +212,32 @@ if (part !== "day") {
   await page.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("button", { name: "Undo" }).click();
   if (!(await state(page)).inventory.some((i) => i.foodId === "chicken-breast")) failures.push("undo did not bring back a removed item");
+  // several at once: pick two, then all, each undone in one tap
+  const whole = JSON.stringify((await state(page)).inventory);
+  const count = JSON.parse(whole).length;
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  if (!(await page.getByRole("button", { name: /^Remove/ }).isDisabled())) failures.push("Remove can be tapped with nothing selected");
+  await page.locator(".row input[type=checkbox]").nth(0).click();
+  await page.locator(".row input[type=checkbox]").nth(2).click();
+  for (const f of await layoutProblems(page)) failures.push(`pantry select: ${f}`);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${out}/390-light-13-select.png` });
+  await page.getByRole("button", { name: "Remove 2" }).click();
+  if ((await state(page)).inventory.length !== count - 2) failures.push("removing two selected items did not remove two");
+  if (await page.locator(".row input[type=checkbox]").count()) failures.push("the pantry is still selecting after a removal");
+  await page.getByRole("button", { name: "Undo" }).click();
+  if (JSON.stringify((await state(page)).inventory) !== whole) failures.push("undo did not put the two back in place");
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "Select all" }).click();
+  await page.getByRole("button", { name: `Freeze ${count}` }).click();
+  if (!(await state(page)).inventory.every((i) => i.frozen)) failures.push("freezing everything selected did not freeze it");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "Select all" }).click();
+  await page.getByRole("button", { name: `Remove ${count}` }).click();
+  if ((await state(page)).inventory.length) failures.push("Select all and Remove left items behind");
+  await page.getByRole("button", { name: "Undo" }).click();
+  if (JSON.stringify((await state(page)).inventory) !== whole) failures.push("undo did not bring the whole pantry back");
   await ctx.close();
 }
 
@@ -308,7 +354,7 @@ if (part !== "day") {
   await page.goto(base + "/#recipes");
   const all = page.getByRole("button", { name: "All recipes" });
   if ((await all.getAttribute("aria-pressed")) !== "true") failures.push("with an empty pantry, Recipes does not show all recipes");
-  const total = Number((await page.getByRole("button", { name: /^Every cuisine/ }).innerText()).match(/\d+/)[0]);
+  const total = Number((await page.locator("#cuisine option").first().innerText()).match(/\d+/)[0]);
   if (total < 200) failures.push(`browse offers ${total} recipes, expected 200 or more`);
   const tall = await page.evaluate(() => document.documentElement.scrollHeight / innerHeight);
   if (tall > 20) failures.push(`the browse page is ${Math.round(tall)} screens long`);
@@ -316,7 +362,7 @@ if (part !== "day") {
   if (!top || top.y + 60 > 844 - 58) failures.push(`the first recipe is below the fold (y ${Math.round(top?.y ?? -1)})`);
   await page.getByRole("button", { name: /^See all \d+ Indian/ }).click();
   if ((await page.locator(".label").count()) < 20) failures.push("See all does not show the whole cuisine");
-  await page.getByRole("button", { name: /^Every cuisine/ }).click();
+  await page.getByLabel("Cuisine", { exact: true }).selectOption("");
   // search by dish and by ingredient, then by meal
   await page.getByRole("button", { name: "Search and filter" }).click();
   await page.locator("#find-q").fill("keema");
@@ -343,6 +389,14 @@ if (part !== "day") {
   await page.getByRole("button", { name: "Undo" }).click();
   now = await state(page);
   if (now.inventory.length !== 0 || now.shopping.length !== shop.length) failures.push("undo did not bring the shopping list back");
+  // the list clears in one go too, ticked or not, and comes back
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "Select all" }).click();
+  for (const f of await layoutProblems(page)) failures.push(`shopping select: ${f}`);
+  await page.getByRole("button", { name: `Remove ${shop.length}` }).click();
+  if ((await state(page)).shopping.length) failures.push("Select all and Remove left lines on the shopping list");
+  await page.getByRole("button", { name: "Undo" }).click();
+  if ((await state(page)).shopping.length !== shop.length) failures.push("undo did not bring the cleared list back");
   await ctx.close();
 }
 
@@ -358,8 +412,12 @@ for (const text of part === "flows" ? [] : [100, 200]) {
   const settle = () => page.waitForTimeout(text === 200 ? 60 : 500);
   await page.goto(base + "/");
   if (text === 100) {
-    const cook = await page.locator(".pick .btn--primary").boundingBox();
-    if (!cook || cook.y + cook.height > 844 - 58) failures.push(`${at}: the button to cook is below the fold`);
+    const scan = await page.getByRole("button", { name: "Scan a receipt" }).or(page.getByRole("link", { name: "Scan a receipt" })).boundingBox();
+    if (!scan || scan.y + scan.height > 844 - 58) failures.push(`${at}: the button to scan is below the fold`);
+    // Type a list opens the list itself, not just the Scan tab
+    await page.getByRole("link", { name: "Type a list" }).click();
+    await page.getByRole("dialog", { name: "Type or paste a list" }).waitFor({ timeout: 3000 }).catch(() => failures.push(`${at}: Type a list on Today does not open the list`));
+    await page.goto(base + "/?t#today");
   }
   const first = await page.locator(".pick__title").innerText();
   await page.getByRole("button", { name: "Another" }).click();
@@ -400,9 +458,28 @@ for (const text of part === "flows" ? [] : [100, 200]) {
   await page.locator(".label__hit").first().click();
   if (!(await page.getByRole("dialog").innerText()).includes(quickTitle)) failures.push(`${at}: a quick meal opens the wrong recipe`);
   if (text === 100) { await page.getByRole("button", { name: "Close" }).last().click(); await settle(); await page.screenshot({ path: `${out}/390-light-12-quick.png` }); }
+  // traybakes: a view of their own, one timer each, opened at enough for the days it keeps
+  await page.goto(base + "/?tb#recipes");
+  await page.getByRole("button", { name: "Traybakes" }).click();
+  await settle();
+  await layout("traybakes");
+  const forget = page.getByRole("region", { name: "Set and forget" });
+  if ((await forget.locator(".label").count()) < 6) failures.push(`${at}: too few set-and-forget traybakes`);
+  if (text === 100) await page.screenshot({ path: `${out}/390-light-14-traybakes.png` });
+  await forget.locator(".label__hit").first().click();
+  await settle();
+  await layout("traybake recipe");
+  const people = (await state(page)).people ?? 1;
+  const made = Number(await page.getByRole("dialog").locator("[aria-label=Servings], .stepper").first().innerText().then((t) => t.match(/\d+/)?.[0]));
+  if (made !== Math.min(8, people * 3)) failures.push(`${at}: a traybake opens at ${made} servings for ${people}`);
+  if (!/two trays/.test(await page.getByRole("dialog").innerText())) failures.push(`${at}: a big traybake does not say to use two trays`);
+  if ((await page.getByRole("dialog").locator(".method__time").count()) !== 1) failures.push(`${at}: a set-and-forget traybake has more than one timer`);
+  if (text === 100) await page.screenshot({ path: `${out}/390-light-15-traybake.png` });
   await page.goto(base + "/?q#today");
 
   // cook tonight's dinner for two, on your own: one eaten, one left over
+  const tops = await page.evaluate(() => ["pick-h", "week-h", "quick-h"].map((id) => document.getElementById(id)?.getBoundingClientRect().top ?? -1));
+  if (!(tops[0] < tops[1] && tops[1] < tops[2])) failures.push(`${at}: Today does not run dish, week, quick meals (${tops.map(Math.round).join(", ")})`);
   await page.locator("[aria-labelledby=week-h] .week__hit").first().click();
   await settle();
   await layout("planned recipe");
@@ -422,7 +499,11 @@ for (const text of part === "flows" ? [] : [100, 200]) {
   st = await state(page);
   if (st.diary.length !== 2 || st.leftovers.length) failures.push(`${at}: eating the leftovers was not logged`);
 
-  await page.getByRole("button", { name: "Add something you ate" }).click();
+  const log = page.getByRole("button", { name: "Log food" });
+  await page.evaluate(() => scrollTo(0, 0));
+  const logAt = await log.boundingBox();
+  if (!logAt || logAt.y > 300) failures.push(`${at}: Log food is not near the top of Today`);
+  await log.click();
   await page.locator(".sheet input.input").fill("2 eggs, 1 banana, unicorn");
   await settle();
   await layout("snack sheet");

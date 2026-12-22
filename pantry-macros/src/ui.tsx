@@ -176,7 +176,7 @@ export function Stack(props: { recipe: Recipe }) {
 
 const PEEK = 4000;
 
-export function Readout(props: { target: Macros; actual?: Macros; tolerance: number; caption: string; onEdit?: () => void; compact?: boolean; eaten?: Macros; day?: Macros }) {
+export function Readout(props: { target: Macros; actual?: Macros; tolerance: number; caption: string; onEdit?: () => void; compact?: boolean; slim?: boolean; eaten?: Macros; day?: Macros }) {
   const { target, actual, tolerance } = props;
   const { plate } = useStore();
   const [peek, setPeek] = useState(false);
@@ -188,7 +188,7 @@ export function Readout(props: { target: Macros; actual?: Macros; tolerance: num
   const main = actual ?? target;
   if (props.compact)
     return (
-      <div class={`readout readout--strip${plate ? " is-plate" : ""}`}>
+      <div class={`readout readout--strip${props.slim ? " readout--slim" : ""}${plate ? " is-plate" : ""}`}>
         <button class="readout--button" onClick={props.onEdit} aria-label={`Change your target: ${props.caption}`} />
         <span class="readout__caption">
           <span>{props.caption}</span>

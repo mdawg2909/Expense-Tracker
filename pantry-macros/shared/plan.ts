@@ -9,6 +9,38 @@ import type { InventoryItem, Recipe } from "./types";
 type Meal = "breakfast" | "lunch" | "dinner";
 export const mealAt = (hour: number): Meal => (hour >= 4 && hour < 11 ? "breakfast" : hour >= 11 && hour < 16 ? "lunch" : "dinner");
 
+/** What a dish is built on, for this kitchen: chicken leads; beef and fish come up less often. */
+export type Lead = "chicken" | "other" | "less";
+const CHICKEN = /^chicken-/;
+const LESS = /^(beef-|salmon|cod|tuna|prawns)/;
+export function leadOf(r: Recipe): Lead {
+  const has = (re: RegExp) => r.ingredients.some((i) => i.foodId && re.test(i.foodId));
+  return has(CHICKEN) ? "chicken" : has(LESS) ? "less" : "other";
+}
+
+/**
+ * The same list, led by chicken: two chicken dishes, then one of something
+ * else, with beef and fish after the rest. Only dishes needing the same size
+ * of shop trade places, so what you can cook now stays on top; `tier` sets
+ * other groups to keep apart.
+ */
+export function chickenLed(recipes: Recipe[], tier: (r: Recipe) => string = (r) => String(r.extras.length)): Recipe[] {
+  const out: Recipe[] = [];
+  for (let from = 0; from < recipes.length; ) {
+    let to = from;
+    while (to < recipes.length && tier(recipes[to]) === tier(recipes[from])) to++;
+    const run = recipes.slice(from, to);
+    const chicken = run.filter((r) => leadOf(r) === "chicken");
+    const rest = [...run.filter((r) => leadOf(r) === "other"), ...run.filter((r) => leadOf(r) === "less")];
+    while (chicken.length || rest.length) out.push(...chicken.splice(0, 2), ...rest.splice(0, 1));
+    from = to;
+  }
+  return out;
+}
+
+/** A nudge smaller than one food that will not keep (3), so spoiling mince still beats fresh chicken. */
+const LEAN: Record<Lead, number> = { chicken: 0, other: 1.5, less: 2.5 };
+
 /** Recipes in the order to offer them now: the right meal, on target, using up what will not wait. */
 export function pickMeals(recipes: Recipe[], ctx: { hour: number; soon: string[]; recent: string[] }): Recipe[] {
   const meal = mealAt(ctx.hour);
@@ -16,7 +48,8 @@ export function pickMeals(recipes: Recipe[], ctx: { hour: number; soon: string[]
     (r.meal && !r.meal.includes(meal) ? 100 : 0) +
     (ctx.recent.includes(r.id) ? 50 : ctx.recent.some((id) => familyOf(id) === familyOf(r.id)) ? 6 : 0) +
     (r.fit.within ? 0 : 12 + r.fit.worstPct / 10) +
-    r.extras.length * 4 -
+    r.extras.length * 4 +
+    LEAN[leadOf(r)] -
     ctx.soon.filter((id) => r.ingredients.some((i) => i.foodId === id)).length * 3;
   return recipes.map((r, i) => ({ r, s: score(r), i })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);
 }
@@ -130,6 +163,7 @@ export function planMeals(input: PlanInput): Plan {
         count((o) => familyOf(o.id) === familyOf(r.id)) * 12 +
         count((o) => o.cuisine === r.cuisine) * 2.5 +
         count((o) => mainOf(o) === mainOf(r)) * 0.9 +
+        LEAN[leadOf(r)] +
         rankAt / 1000;
       if (score < low) [low, best] = [score, r];
     }
