@@ -1,5 +1,4 @@
-import { ingredientRows } from "../../shared/kitchen";
-import { takeOut } from "../../shared/pantry";
+import { ingredientRows, shortfall } from "../../shared/kitchen";
 import { addLines, type ShopLine } from "../../shared/shopping";
 import { haptic } from "../haptic";
 import { offerUndo } from "../undo";
@@ -8,14 +7,20 @@ import type { Macros } from "../../shared/foods";
 import type { Recipe } from "../../shared/types";
 import { getState, update, useStore } from "../store";
 import { writeMine } from "./MineSheet";
-import { Icon, Readout, Sheet, Stepper } from "../ui";
+import { AteSheet } from "./Ate";
+import { Icon, Readout, Sheet, Stack, Stepper, grams } from "../ui";
 
 export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tolerance: number; onClose: () => void }) {
   const s = useStore();
   const [servings, setServings] = useState(1);
   const [cooking, setCooking] = useState(false);
+  const [ate, setAte] = useState(false);
   const r = props.recipe;
-  useEffect(() => setServings(1), [r?.id]);
+  // planned dinners open at the amount you planned
+  useEffect(() => {
+    setServings(s.plan?.meals.some((m) => !m.done && m.recipe.id === r?.id) ? s.plan.servings : s.people);
+    setAte(false);
+  }, [r?.id]);
   if (!r) return null;
   const own = s.mine.find((m) => m.id === r.id);
 
@@ -34,21 +39,21 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
     haptic();
   }
 
-  /** Cooked: what it used comes off the pantry. */
-  function finish() {
-    const before = getState().inventory;
-    update((st) => ({ inventory: takeOut(st.inventory, r!, servings) }));
-    setCooking(false);
-    props.onClose();
-    offerUndo("Took what you cooked off the pantry", () => update(() => ({ inventory: before })));
+  const short = shortfall(r, servings, s.inventory);
+  const shortNew = short.filter((x) => !s.shopping.some((i) => i.foodId === x.foodId && !i.done));
+  const frozen = r.ingredients.filter((i) => i.foodId && s.inventory.some((x) => x.foodId === i.foodId && x.frozen) && !s.inventory.some((x) => x.foodId === i.foodId && !x.frozen));
+
+  function topUp() {
+    const before = getState().shopping;
+    update((st) => ({ shopping: addLines(st.shopping, shortNew.map((x) => ({ ...x, recipe: r!.title }))) }));
+    offerUndo(`Added ${shortNew.length} ${shortNew.length === 1 ? "item" : "items"} to Shopping`, () => update(() => ({ shopping: before })));
     haptic();
   }
-  const owned = r.ingredients.some((i) => i.foodId && s.inventory.some((x) => x.foodId === i.foodId && x.grams != null));
 
   return (
     <>
       <Sheet
-        open={!cooking}
+        open={!cooking && !ate}
         title={r.title}
         onClose={props.onClose}
         tall
@@ -67,6 +72,7 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
           </>
         }
       >
+        <Stack recipe={r} />
         <p class="sheet__lead">{r.summary}</p>
         <Readout target={props.target} actual={r.perServing} tolerance={props.tolerance} caption="Per serving, against your target" />
 
@@ -81,6 +87,20 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
         )}
 
         {r.uncounted && <p class="alert">The numbers leave out {r.uncounted.join(", ").toLowerCase()}. Edit the recipe to add an amount, or a food the app knows.</p>}
+
+        {frozen.length > 0 && <p class="alert">From the freezer: {frozen.map((i) => i.name).join(", ").toLowerCase()}. Defrost in the fridge overnight, on a plate.</p>}
+        {short.length > 0 && (
+          <div class="alert">
+            <p>
+              Not enough for {servings}: {short.map((x) => `${grams(x.grams)} more ${x.name.toLowerCase()}`).join(", ")}.
+            </p>
+            {shortNew.length > 0 && (
+              <button class="btn btn--quiet btn--small" onClick={topUp}>
+                Add to the shopping list
+              </button>
+            )}
+          </div>
+        )}
 
         <h3 class="sub">Ingredients</h3>
         <ul class="ingredients" role="list">
@@ -122,7 +142,8 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
           </ul>
         </details>
       </Sheet>
-      {cooking && <CookMode recipe={r} servings={servings} onClose={() => setCooking(false)} onFinish={owned ? finish : undefined} />}
+      {cooking && <CookMode recipe={r} servings={servings} onClose={() => setCooking(false)} onFinish={() => { setCooking(false); setAte(true); }} />}
+      <AteSheet recipe={ate ? r : null} servings={servings} onClose={() => setAte(false)} onDone={() => { setAte(false); props.onClose(); }} />
     </>
   );
 }
@@ -160,7 +181,7 @@ function useWakeLock() {
   return state;
 }
 
-function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void; onFinish?: () => void }) {
+function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void; onFinish: () => void }) {
   const wake = useWakeLock();
   const [ends, setEnds] = useState<Record<number, number>>({});
   const [now, setNow] = useState(Date.now());
@@ -218,6 +239,15 @@ function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void
   }
 
   const r = props.recipe;
+  const at = r.steps.findIndex((_, n) => !done[n]);
+  /** Tick a step off and bring the next one up: no scrolling with wet hands. */
+  function tick(n: number) {
+    const next = { ...done, [n]: !done[n] };
+    setDone(next);
+    const to = r.steps.findIndex((_, i) => !next[i]);
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() => (to < 0 ? ref.current?.querySelector(".cook__end") : ref.current?.querySelectorAll(".cook__steps > li")[to])?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" }));
+  }
   return (
     <div class="cook" role="dialog" aria-modal="true" aria-label={`Cooking ${r.title}`} ref={ref}>
       <header class="cook__head">
@@ -229,6 +259,8 @@ function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void
       <p class="cook__wake" role="status">
         {wake === "on" ? "The screen stays on while this is open." : wake === "denied" ? "The screen could not be kept on. Tap here now and then, or turn off Auto-Lock while you cook." : "This browser cannot keep the screen on. Set Auto-Lock to Never in Settings while you cook."}
       </p>
+      <details class="cook__need" open={!r.steps.some((_, n) => done[n])}>
+      <summary>What you need</summary>
       <ul class="cook__ingredients" role="list">
         {ingredientRows(r, props.servings).map((i) => (
           <li key={i.name}>
@@ -237,14 +269,15 @@ function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void
           </li>
         ))}
       </ul>
+      </details>
       <ol class="cook__steps">
         {r.steps.map((st, n) => {
           const end = ends[n];
           const left = end ? Math.max(0, Math.round((end - now) / 1000)) : null;
           return (
-            <li key={n} class={done[n] ? "is-done" : ""}>
+            <li key={n} class={done[n] ? "is-done" : n === at ? "is-now" : ""} aria-current={n === at ? "step" : undefined}>
               <label class="cook__step">
-                <input type="checkbox" checked={!!done[n]} onChange={() => setDone((d) => ({ ...d, [n]: !d[n] }))} />
+                <input type="checkbox" checked={!!done[n]} onChange={() => tick(n)} />
                 <span>{st.text}</span>
               </label>
               {st.minutes && (
@@ -258,18 +291,9 @@ function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void
         })}
       </ol>
       <div class="cook__end">
-        {props.onFinish ? (
-          <>
-            <p class="note">Finished? The food this used comes off your pantry, so the next recipes only count what is left.</p>
-            <button class="btn btn--primary btn--wide" onClick={props.onFinish}>
-              Done, update my pantry
-            </button>
-          </>
-        ) : (
-          <button class="btn btn--primary btn--wide" onClick={props.onClose}>
-            Done
-          </button>
-        )}
+        <button class="btn btn--primary btn--wide" onClick={props.onFinish}>
+          Finished cooking
+        </button>
       </div>
     </div>
   );

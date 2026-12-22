@@ -2,18 +2,22 @@ import { go } from "../nav";
 import { useState } from "preact/hooks";
 import { FOOD_BY_ID, FOODS, matchFood, sourceLabel } from "../../shared/foods";
 import { remember } from "../learned";
+import { freshNote, isSoon, shelves } from "../../shared/fresh";
 import { describeQty } from "../../shared/receipt";
 import { SPICES } from "../../shared/spices";
 import type { InventoryItem, Unit } from "../../shared/types";
 import { getState, uid, update, useStore } from "../store";
-import { Dock, Sheet } from "../ui";
+import { Dock, Sheet, Toggle } from "../ui";
 import { offerUndo } from "../undo";
 
 export function PantryScreen() {
   const s = useStore();
   const [editing, setEditing] = useState<InventoryItem | null>(null);
   const check = s.inventory.filter((i) => i.uncertain);
-  const sure = s.inventory.filter((i) => !i.uncertain).sort((a, b) => a.name.localeCompare(b.name));
+  const now = Date.now();
+  const sure = s.inventory.filter((i) => !i.uncertain);
+  const soon = sure.filter((i) => isSoon(i, now));
+  const groups = [{ label: "Use first", items: soon }, ...shelves(sure.filter((i) => !soon.includes(i)))].filter((g) => g.items.length);
   const stapleFoods = FOODS.filter((f) => f.id !== "spices" && (f.role === "fat" || f.role === "flavour"));
 
   return (
@@ -45,24 +49,25 @@ export function PantryScreen() {
           </ul>
         </>
       )}
-      {sure.length > 0 && (
-        <>
+      {groups.map((g) => (
+        <section key={g.label} class="block" aria-label={g.label}>
           <h2 class="list-head">
-            <span>In stock</span>
-            <span class="list-head__count num">{sure.length}</span>
+            <span>{g.label}</span>
+            <span class="list-head__count num">{g.items.length}</span>
           </h2>
           <ul class="rows" role="list">
-            {sure.map((i) => (
-              <ItemRow key={i.id} item={i} onEdit={() => setEditing(i)} />
+            {g.items.map((i) => (
+              <ItemRow key={i.id} item={i} fresh={freshNote(i, now)} onEdit={() => setEditing(i)} />
             ))}
           </ul>
-        </>
-      )}
+        </section>
+      ))}
 
-      <h2 class="list-head">
+      <details class="drawer">
+      <summary>
         <span>Spice rack</span>
         <span class="list-head__count num">{s.spices.length} of {SPICES.length}</span>
-      </h2>
+      </summary>
       <p class="note">Tap the jars you own. Recipes stick to these, and tell you when one is worth buying.</p>
       <div class="chips chips--wrap" role="group" aria-label="Spice rack">
         {SPICES.map((x) => {
@@ -75,9 +80,12 @@ export function PantryScreen() {
         })}
       </div>
 
-      <h2 class="list-head">
+      </details>
+      <details class="drawer">
+      <summary>
         <span>Always in the cupboard</span>
-      </h2>
+        <span class="list-head__count num">{stapleFoods.filter((f) => s.staples.includes(f.id)).length} of {stapleFoods.length}</span>
+      </summary>
       <p class="note">Recipes may use these without them being on a receipt.</p>
       <div class="chips chips--wrap" role="group" aria-label="Always in the cupboard">
         {stapleFoods.map((f) => {
@@ -89,6 +97,7 @@ export function PantryScreen() {
           );
         })}
       </div>
+      </details>
 
       <Dock>
         <button class="btn btn--quiet btn--wide" onClick={() => setEditing({ id: "", foodId: null, name: "", quantity: null, unit: "g", grams: null, uncertain: false, source: "manual" })}>
@@ -101,13 +110,17 @@ export function PantryScreen() {
   );
 }
 
-function ItemRow(props: { item: InventoryItem; onEdit: () => void }) {
+function ItemRow(props: { item: InventoryItem; fresh?: string | null; onEdit: () => void }) {
   const i = props.item;
   return (
     <li class={`row${i.uncertain ? " row--check" : ""}`}>
       <button class="row__hit" onClick={props.onEdit}>
         <span class="row__main">
-          <span class="row__name">{i.name}</span>
+          <span class="row__name">
+            <span class="dot-food" style={{ background: `var(--food-${i.foodId ?? "other"}, var(--food-other))` }} aria-hidden="true" />
+            {i.name}
+          </span>
+          {(props.fresh || i.frozen) && <span class="row__sub">{props.fresh ?? "In the freezer"}</span>}
           {i.uncertain && i.reason && <span class="row__reason">{i.reason}</span>}
           {!i.uncertain && i.note && <span class="row__sub">{i.note}</span>}
           {i.raw && i.uncertain && <span class="row__raw">{i.raw.replace(/\s+/g, " ")}</span>}
@@ -135,12 +148,14 @@ export function EditSheet(props: {
   const [name, setName] = useState("");
   const [qty, setQty] = useState("");
   const [unit, setUnit] = useState<Unit>("g");
+  const [frozen, setFrozen] = useState(false);
   const [last, setLast] = useState<string | null>(null);
   if (it && last !== (it.id || "new")) {
     setLast(it.id || "new");
     setName(it.name);
     setQty(it.quantity == null ? "" : String(it.quantity));
     setUnit(it.unit ?? "g");
+    setFrozen(!!it.frozen);
   }
   if (!it && last !== null) setLast(null);
   if (!it) return null;
@@ -150,7 +165,7 @@ export function EditSheet(props: {
     const q = qty.trim() === "" ? null : Number(qty);
     const food = hit?.food;
     const g = q == null ? null : unit === "each" ? (food?.unitGrams ? q * food.unitGrams : null) : q;
-    const next: InventoryItem = { ...it!, id: it!.id || uid(), name: name.trim() || it!.name, foodId: food?.id ?? null, quantity: q, unit, grams: g, uncertain: false, reason: undefined };
+    const next: InventoryItem = { ...it!, id: it!.id || uid(), name: name.trim() || it!.name, foodId: food?.id ?? null, quantity: q, unit, grams: g, uncertain: false, reason: undefined, addedAt: it!.frozen && !frozen ? Date.now() : it!.addedAt ?? Date.now(), frozen: frozen || undefined };
     if (props.onSave) props.onSave(next);
     else update((s) => ({ inventory: it!.id ? s.inventory.map((x) => (x.id === it!.id ? next : x)) : [...s.inventory, next] }));
     // a receipt line you named or confirmed is read the same way next time
@@ -209,6 +224,7 @@ export function EditSheet(props: {
           ))}
         </fieldset>
       </div>
+      <Toggle label="In the freezer" hint="Keeps, and recipes remind you to defrost it" checked={frozen} onChange={setFrozen} />
       {unit === "each" && hit?.food.unitGrams && <p class="note">One {hit.food.unitName} counts as about {hit.food.unitGrams} g.</p>}
     </Sheet>
   );

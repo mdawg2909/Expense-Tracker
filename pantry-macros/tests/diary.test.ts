@@ -64,6 +64,7 @@ describe("typed food", () => {
   });
   it("names what it could not count", () => {
     expect(readSnack("1 banana, unicorn pie")!.unknown).toEqual(["Unicorn pie"]);
+    expect(readSnack("1 banana, unicorn pie")!.title).toBe("Bananas"); // only what was counted
     expect(readSnack("unicorn pie")!.macros.kcal).toBe(0);
     expect(readSnack("  ")).toBeNull();
   });

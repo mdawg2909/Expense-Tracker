@@ -59,3 +59,14 @@ Every judgement call taken on your behalf, in order, with what it costs if it wa
 - photo clean-up runs on the main thread (about 0.7 s on desktop, likely 1–2 s on an iPhone).
 - the property test "totals equal the sum of the parts" repeats finishRecipe's own reduce, so it cannot fail.
 - RecipeSheet renders "0" when a cooked weight rounds to 0.
+
+## 2026-12-22: Today, the diary, leftovers, plans and preferences
+
+- Ruling: the app opens on Today, not Recipes. The job is deciding what to cook in under a minute, and one dish answers it faster than a list. Saved became a view on Recipes to keep five tabs. Cost if wrong: one line in `readTab`.
+- Ruling: recipe targets follow what is left of the day, held between 65% and 135% of a usual meal, so a big lunch does not lead to a tiny dinner. Planned dinners aim at a usual meal.
+- Ruling: the day turns at 4 am, so a late supper counts for the day it belongs to.
+- Ruling: leftovers with rice keep one day in the fridge and everything else two, following UK food safety advice. Use-by days in the pantry are estimates; the date on the pack wins.
+- Ruling: diets are preferences. The app says to read labels for allergies.
+- Ruling: a dinner you skip moves to today and pushes later ones along.
+- Ruling: the colour strip on each dish is its ingredients by weight. It is decorative and hidden from screen readers; the list below says the same thing.
+- Known gap: at High protein, few vegetarian and no vegan dishes land within 10%.

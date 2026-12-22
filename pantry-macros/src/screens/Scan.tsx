@@ -64,6 +64,13 @@ export function ScanScreen() {
               : "Photograph a receipt. Food goes straight into your pantry; anything the reader is unsure of waits here for you."}
         </p>
       )}
+      {quiet && s.history.length === 0 && (
+        <ol class="slip" aria-label="What happens to a receipt">
+          <li><span class="row__raw">CHKN BRST FLT 1KG</span><span class="slip__to">Chicken breast, 1 kg</span></li>
+          <li><span class="row__raw">BRCCLI 360G</span><span class="slip__to">Broccoli, 360 g</span></li>
+          <li><span class="row__raw">CARRIER BAG</span><span class="slip__to slip__to--out">Left out</span></li>
+        </ol>
+      )}
       {notice && (
         <p class="lead" role="status">
           {notice}

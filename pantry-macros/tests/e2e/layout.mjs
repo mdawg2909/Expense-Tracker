@@ -8,7 +8,7 @@ export function layoutProblems(page) {
   // overflow-x: clip on html and body keeps scrollWidth honest-looking, so measure the boxes themselves
   return page.evaluate(() => {
     const W = document.documentElement.clientWidth;
-    const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 1 && r.height > 1 && cs.visibility !== "hidden" && !el.closest(".visually-hidden, [inert], [hidden]"); };
+    const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 1 && r.height > 1 && cs.visibility !== "hidden" && !el.closest(".visually-hidden, [inert], [hidden]") && !(el.closest("details:not([open])") && !el.closest("summary")); };
     const scroller = (el) => { for (let p = el.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o === "auto" || o === "scroll") return true; } return false; };
     const layer = (el) => { for (let p = el; p; p = p.parentElement) { const pos = getComputedStyle(p).position; if (pos === "fixed" || pos === "sticky") return p; } return null; };
     const name = (el) => el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).join(".") : "");

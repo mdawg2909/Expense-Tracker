@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickMeals, planMeals } from "../shared/plan";
+import { aheadOf, pickMeals, planMeals } from "../shared/plan";
 import { shortfall, refreshed } from "../shared/kitchen";
 import { familyOf, suggestRecipes } from "../shared/recipes";
 import { addLines, bought, removeLines } from "../shared/shopping";
@@ -90,5 +90,16 @@ describe("one thing to cook now", () => {
   });
   it("prefers what is about to go off", () => {
     expect(pickMeals(rs, { hour: 19, soon: ["spinach"], recent: [] })[0].ingredients.some((i) => i.foodId === "spinach")).toBe(true);
+  });
+});
+
+describe("a week that does not go to plan", () => {
+  const m = (day: string, done = false) => ({ day, done });
+  it("moves a skipped dinner to tonight and shuffles the rest along", () => {
+    expect(aheadOf([m("2026-12-08", true), m("2026-12-09"), m("2026-12-10"), m("2026-12-11")], "2026-12-10").map((x) => x.day)).toEqual(["2026-12-10", "2026-12-11", "2026-12-12"]);
+  });
+  it("leaves days still to come where they are", () => {
+    expect(aheadOf([m("2026-12-30"), m("2027-01-02")], "2026-12-29").map((x) => x.day)).toEqual(["2026-12-30", "2027-01-02"]);
+    expect(aheadOf([m("2026-12-31"), m("2026-12-31")], "2026-12-31")[1].day).toBe("2027-01-01");
   });
 });

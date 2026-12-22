@@ -1,7 +1,8 @@
 import { go } from "../nav";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { perMealTarget } from "../../shared/macros";
-import { findRecipes, WHENS, type When } from "../../shared/kitchen";
+import { useKitchen } from "../kitchen";
+import { FOOD_BY_ID } from "../../shared/foods";
+import { findRecipes, refreshed, WHENS, type When } from "../../shared/kitchen";
 import { cuisineLabel, cuisinesOf, rank, suggestRecipes } from "../../shared/recipes";
 import { minesFor } from "../../shared/mine";
 import { verdict } from "../../shared/plate";
@@ -9,22 +10,24 @@ import type { Recipe } from "../../shared/types";
 import { ApiFailure, moreRecipes } from "../api";
 import { serverHasAi } from "../scanFlow";
 import { update, useStore } from "../store";
-import { Delta, Icon, Plate, Toggle } from "../ui";
+import { Delta, Icon, Plate, Stack, Toggle } from "../ui";
 import { writeMine } from "./MineSheet";
 import { RecipeSheet } from "./RecipeSheet";
 import { TargetsSheet, TargetsReadout } from "./Targets";
+import { SavedView } from "./Saved";
 
 const PER_CUISINE = 4;
 const NEAR = 10;
 
 export function RecipesScreen() {
   const s = useStore();
-  const target = perMealTarget(s.targets);
+  const { next, engine, soon } = useKitchen();
+  const target = next.target;
   const [extra, setExtra] = useState<Recipe[]>([]);
   const [asking, setAsking] = useState<"idle" | "loading" | { message: string; fix: string }>("idle");
   const [openId, setOpenId] = useState<string | null>(null);
   const [targetsOpen, setTargetsOpen] = useState(false);
-  const [view, setView] = useState<"pantry" | "all">(s.inventory.length ? "pantry" : "all");
+  const [view, setView] = useState<"pantry" | "all" | "saved">(location.hash === "#saved" ? "saved" : s.inventory.length ? "pantry" : "all");
   const browsing = view === "all" || s.inventory.length === 0;
   // food just arrived in an empty pantry: show what it makes
   const had = useRef(s.inventory.length);
@@ -36,12 +39,12 @@ export function RecipesScreen() {
   useEffect(() => void serverHasAi().then(setAi), []);
 
   const local = useMemo(
-    () => suggestRecipes({ inventory: s.inventory, staples: s.staples, spices: s.spices, target, tolerance: s.targets.tolerance, allowExtras: browsing || s.allowExtras, browse: browsing }),
-    [s.inventory, s.staples, s.spices, s.targets, s.allowExtras, browsing],
+    () => suggestRecipes({ ...engine, allowExtras: browsing || s.allowExtras, browse: browsing }),
+    [engine, s.allowExtras, browsing],
   );
   const yours = useMemo(
-    () => minesFor(s.mine, { inventory: s.inventory, staples: s.staples, spices: s.spices, target, tolerance: s.targets.tolerance }),
-    [s.mine, s.inventory, s.staples, s.spices, s.targets],
+    () => minesFor(s.mine, engine),
+    [s.mine, engine],
   );
   const pool = useMemo(() => {
     const titles = new Set(extra.map((r) => r.title.toLowerCase()));
@@ -61,8 +64,10 @@ export function RecipesScreen() {
   const onTarget = recipes.filter((r) => r.origin !== "mine" && r.fit.within && inPick(r));
   const near = recipes.filter((r) => r.origin !== "mine" && !r.fit.within && inPick(r));
   const [finding, setFinding] = useState(false);
-  const label = (r: Recipe) => <RecipeLabel key={r.id} recipe={r} tolerance={s.targets.tolerance} onOpen={() => setOpenId(r.id)} />;
-  const open = pool.find((r) => r.id === openId) ?? s.saved.find((r) => r.id === openId) ?? null;
+  const label = (r: Recipe) => <RecipeLabel key={r.id} recipe={r} soon={soon} onOpen={() => setOpenId(r.id)} />;
+  const saved = useMemo(() => s.saved.map((r) => refreshed(r, s.inventory, s.staples, s.spices)), [s.saved, s.inventory, s.staples, s.spices]);
+  // from Saved, open the saved one: the amounts you kept, not today's
+  const open = (view === "saved" ? saved.find((r) => r.id === openId) : undefined) ?? pool.find((r) => r.id === openId) ?? null;
 
   async function askMore() {
     setAsking("loading");
@@ -85,18 +90,21 @@ export function RecipesScreen() {
         </button>
       </header>
 
-      <TargetsReadout onEdit={() => setTargetsOpen(true)} />
+      <TargetsReadout target={target} resized={next.changed} onEdit={() => setTargetsOpen(true)} />
 
       <div class="source">
       <div class="chips chips--wrap" role="group" aria-label="Which recipes">
-        <button class="chip" aria-pressed={!browsing} disabled={s.inventory.length === 0} onClick={() => setView("pantry")}>
-          From your pantry
+        <button class="chip" aria-pressed={view === "pantry" && !browsing} disabled={s.inventory.length === 0} onClick={() => setView("pantry")}>
+          Your pantry
         </button>
-        <button class="chip" aria-pressed={browsing} onClick={() => setView("all")}>
+        <button class="chip" aria-pressed={view !== "saved" && browsing} onClick={() => setView("all")}>
           All recipes
         </button>
+        <button class="chip" aria-pressed={view === "saved"} onClick={() => setView("saved")}>
+          Saved
+        </button>
       </div>
-        <button
+        {view !== "saved" && <button
           class="icon-btn"
           aria-label={finding ? "Close search" : "Search and filter"}
           aria-expanded={finding}
@@ -106,9 +114,10 @@ export function RecipesScreen() {
           }}
         >
           {finding ? <Icon.close /> : <Icon.search />}
-        </button>
+        </button>}
       </div>
 
+      {view === "saved" ? <SavedView mine={yours} saved={saved} soon={soon} onOpen={setOpenId} onBrowse={() => setView("all")} /> : <>
       {finding && <div class="find">
         <label class="visually-hidden" for="find-q">
           Search recipes
@@ -190,9 +199,9 @@ export function RecipesScreen() {
                 {own.slice(0, pick || query ? undefined : 3).map(label)}
               </ul>
               {!pick && !query && own.length > 3 && (
-                <a class="btn btn--quiet btn--small" href="#saved" onClick={go("saved")}>
+                <button class="btn btn--quiet btn--small" onClick={() => { setView("saved"); scrollTo(0, 0); }}>
                   See all {own.length} of yours
-                </a>
+                </button>
               )}
             </>
           )}
@@ -237,19 +246,23 @@ export function RecipesScreen() {
         </>
       )}
 
+      </>}
+
       <RecipeSheet recipe={open} target={target} tolerance={s.targets.tolerance} onClose={() => setOpenId(null)} />
       <TargetsSheet open={targetsOpen} onClose={() => setTargetsOpen(false)} />
     </section>
   );
 }
 
-export function RecipeLabel(props: { recipe: Recipe; tolerance: number; onOpen: () => void }) {
+export function RecipeLabel(props: { recipe: Recipe; soon?: string[]; onOpen: () => void }) {
   const { plate } = useStore();
   const r = props.recipe;
   const m = r.perServing;
+  const use = props.soon?.find((id) => r.ingredients.some((i) => i.foodId === id));
   return (
     <li class={`label${plate ? " is-plate" : ""}`}>
       <button class="label__hit" onClick={props.onOpen} aria-label={`${r.title}, ${plate ? verdict(r.fit).toLowerCase() : `${Math.round(m.kcal)} kcal`}, ${Math.round(m.protein)} g protein. Open recipe`} />
+      <Stack recipe={r} />
       <div class="label__top">
         <h3 class="label__title">{r.title}</h3>
         <span class="label__time">{r.minutes} min</span>
@@ -278,6 +291,7 @@ export function RecipeLabel(props: { recipe: Recipe; tolerance: number; onOpen: 
         {!plate && !r.fit.within && <span class="label__off num">{Math.round(r.fit.worstPct)}% off</span>}
       </div>
       {plate && !r.fit.within && <p class="label__buy">{verdict(r.fit)}</p>}
+      {use && <p class="label__buy label__use">Uses up your {FOOD_BY_ID[use].name.toLowerCase()}</p>}
       {r.extras.length > 0 && <p class="label__buy">To buy: {r.extras.join(", ").toLowerCase()}</p>}
     </li>
   );

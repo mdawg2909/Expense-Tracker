@@ -1,13 +1,13 @@
 import { useEffect, useRef } from "preact/hooks";
-import { atwater, consistency, perMealTarget, PRESET_ORDER, PRESETS, type TargetSettings } from "../../shared/macros";
+import { atwater, consistency, PRESET_ORDER, PRESETS, type TargetSettings } from "../../shared/macros";
 import type { Macros } from "../../shared/foods";
 import { update, useStore } from "../store";
 import { Readout, Sheet, Stepper, Toggle } from "../ui";
 
-export function TargetsReadout(props: { onEdit: () => void }) {
+export function TargetsReadout(props: { target: Macros; resized: boolean; onEdit: () => void }) {
   const s = useStore();
   const t = s.targets;
-  const target = perMealTarget(t);
+  const target = props.target;
   const name = t.preset === "custom" ? "Custom" : PRESETS[t.preset].label;
   return (
     <>
@@ -15,7 +15,7 @@ export function TargetsReadout(props: { onEdit: () => void }) {
         target={target}
         compact
         tolerance={t.tolerance}
-        caption={`${name}, per meal, ±${t.tolerance}%`}
+        caption={props.resized ? "Next meal, resized for today" : `${name}, per meal, ±${t.tolerance}%`}
         onEdit={props.onEdit}
       />
       <PresetChips />

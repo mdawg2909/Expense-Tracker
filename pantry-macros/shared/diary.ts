@@ -84,7 +84,8 @@ export function nextMeal(t: TargetSettings, diary: Entry[], now: number): NextMe
 export function readSnack(text: string): { title: string; macros: Macros; unknown: string[] } | null {
   const lines = readIngredients(text.replace(/,|\band\b|\bwith\b/gi, "\n"));
   if (!lines.length) return null;
-  const names = lines.map((l) => l.name);
+  const counted = lines.filter((l) => !l.problem);
+  const names = (counted.length ? counted : lines).map((l) => l.name);
   const lower = names.map((n, i) => (i ? n.charAt(0).toLowerCase() + n.slice(1) : n));
   return {
     title: lower.length > 1 ? `${lower.slice(0, -1).join(", ")} and ${lower.at(-1)}` : lower[0],

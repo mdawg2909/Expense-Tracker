@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Macros } from "../shared/foods";
+import type { Recipe } from "../shared/types";
 import { fitAgainst } from "../shared/macros";
 import { plateShares, verdict } from "../shared/plate";
 import { haptic } from "./haptic";
@@ -11,6 +12,9 @@ import { holdUndo, undoNow, useUndo } from "./undo";
 
 const P = { fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" } as const;
 export const Icon = {
+  today: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle {...P} cx="12" cy="12" r="8.5" /><circle {...P} cx="12" cy="12" r="4.5" /></svg>),
+  settings: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path {...P} d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle {...P} cx="15" cy="7" r="2" /><circle {...P} cx="9" cy="17" r="2" /></svg>),
+  swap: () => (<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path {...P} d="M5 9h13l-3.5-3.5M19 15H6l3.5 3.5" /></svg>),
   recipes: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path {...P} d="M3.5 11h17a8.5 8.5 0 0 1-17 0Z" /><path {...P} d="M8 7.5c0-1.5 1.5-1.5 1.5-3M12 7.5c0-1.5 1.5-1.5 1.5-3M16 7.5c0-1.5 1.5-1.5 1.5-3" /></svg>),
   pantry: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path {...P} d="M4 3.5v17M20 3.5v17M4 9h16M4 15h16" /><path {...P} d="M7 9V6.5h3V9M13 15v-3.5h2.5V15M7 15v-2h2.5v2" /></svg>),
   scan: () => (<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path {...P} d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5" /><path {...P} d="M8 9h8M8 12h8M8 15h5" /></svg>),
@@ -153,9 +157,26 @@ export function Plate(props: { macros: Macros; large?: boolean }) {
   );
 }
 
+/**
+ * The dish in the colours of its own ingredients, by weight: green beans and
+ * salmon do not look like rice and tomato. Every colour is something in the pan.
+ */
+export function Stack(props: { recipe: Recipe }) {
+  const all = props.recipe.ingredients.filter((i) => i.foodId !== "spices" && i.grams > 0);
+  const total = all.reduce((a, i) => a + i.grams, 0);
+  const parts = all.filter((i) => i.grams / total > 0.015).sort((a, b) => b.grams - a.grams);
+  return (
+    <span class="stack" aria-hidden="true">
+      {parts.map((i) => (
+        <span key={i.name} style={{ flexGrow: i.grams, background: `var(--food-${i.foodId ?? "other"}, var(--food-other))` }} />
+      ))}
+    </span>
+  );
+}
+
 const PEEK = 4000;
 
-export function Readout(props: { target: Macros; actual?: Macros; tolerance: number; caption: string; onEdit?: () => void; compact?: boolean }) {
+export function Readout(props: { target: Macros; actual?: Macros; tolerance: number; caption: string; onEdit?: () => void; compact?: boolean; eaten?: Macros; day?: Macros }) {
   const { target, actual, tolerance } = props;
   const { plate } = useStore();
   const [peek, setPeek] = useState(false);
@@ -173,7 +194,7 @@ export function Readout(props: { target: Macros; actual?: Macros; tolerance: num
           <span>{props.caption}</span>
           <span class="readout__edit" aria-hidden="true">Change</span>
         </span>
-        <span class="strip">
+        <span class={`strip${props.day ? " strip--day" : ""}`}>
           <button class="strip__energy" onClick={() => { update((s) => ({ plate: !s.plate })); haptic(); }} aria-pressed={plate} aria-label={plate ? "Calories hidden. Show them" : `${Math.round(main.kcal)} kcal. Hide calories`}>
             <span class="turn" key={String(plate)}>
               {plate ? <Plate macros={main} /> : (
@@ -192,6 +213,11 @@ export function Readout(props: { target: Macros; actual?: Macros; tolerance: num
                 {Math.round(main[r.key])}
                 <span class="strip__g"> g</span>
               </span>
+              {props.eaten && props.day && (
+                <span class="strip__bar" role="img" aria-label={`${Math.round(props.eaten[r.key])} of ${Math.round(props.day[r.key])} g eaten`}>
+                  <span style={{ transform: `scaleX(${Math.min(1, props.day[r.key] ? props.eaten[r.key] / props.day[r.key] : 0).toFixed(3)})` }} />
+                </span>
+              )}
             </span>
           ))}
         </span>

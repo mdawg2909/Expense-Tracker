@@ -6,13 +6,14 @@ import { RecipesScreen } from "./screens/Recipes";
 import { PantryScreen } from "./screens/Pantry";
 import { ScanScreen } from "./screens/Scan";
 import { MineSheet } from "./screens/MineSheet";
-import { SavedScreen, ShopScreen } from "./screens/Lists";
+import { TodayScreen } from "./screens/Today";
+import { ShopScreen } from "./screens/Lists";
 
 const TABS: { id: Tab; label: string; icon: FunctionComponent; screen: FunctionComponent }[] = [
+  { id: "today", label: "Today", icon: Icon.today, screen: TodayScreen },
   { id: "recipes", label: "Recipes", icon: Icon.recipes, screen: RecipesScreen },
-  { id: "pantry", label: "Pantry", icon: Icon.pantry, screen: PantryScreen },
   { id: "scan", label: "Scan", icon: Icon.scan, screen: ScanScreen },
-  { id: "saved", label: "Saved", icon: Icon.saved, screen: SavedScreen },
+  { id: "pantry", label: "Pantry", icon: Icon.pantry, screen: PantryScreen },
   { id: "shop", label: "Shopping", icon: Icon.shop, screen: ShopScreen },
 ];
 

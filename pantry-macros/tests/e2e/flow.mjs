@@ -1,6 +1,6 @@
 // End-to-end check: fixture receipt -> pantry -> recipes, at both iPhone sizes, with the phone in light and dark mode (the app stays light),
 // at 100% and 200% text, with reduced motion; then undo, "not food" remembered, and the failure paths.
-// Usage: node tests/e2e/flow.mjs [baseUrl] [outDir] [--engine webkit|chromium] [--device "iPhone 15"] [--sizes 390x844,430x932] [--part screens|flows]
+// Usage: node tests/e2e/flow.mjs [baseUrl] [outDir] [--engine webkit|chromium] [--device "iPhone 15"] [--sizes 390x844,430x932] [--part screens|flows|day]
 import { readFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { layoutProblems } from "./layout.mjs";
@@ -12,7 +12,7 @@ const flag = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.ind
 const engine = flag("--engine", "chromium");
 const device = flag("--device", null);
 const sizes = flag("--sizes", "390x844,430x932").split(",").map((s) => s.split("x").map(Number));
-const part = flag("--part", "all"); // "screens" or "flows", to run the two halves side by side
+const part = flag("--part", "all"); // "screens", "flows" or "day", to run the parts side by side
 const flagValues = new Set([engine, device, part, flag("--sizes", null)]);
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--") && !flagValues.has(a));
 const base = args[0] ?? "http://localhost:5173";
@@ -25,7 +25,7 @@ const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("pan
 const ctxFor = (w, h, scheme, extra = {}) =>
   browser.newContext({ ...(device ? pw.devices[device] : { deviceScaleFactor: 1 }), viewport: { width: w, height: h }, screen: { width: w, height: h }, colorScheme: scheme, hasTouch: true, ...(engine === "chromium" ? { isMobile: true } : {}), ...extra });
 
-for (const [w, h] of part === "flows" ? [] : sizes) {
+for (const [w, h] of part === "flows" || part === "day" ? [] : sizes) {
   for (const scheme of ["light", "dark"]) {
     for (const text of [100, 200]) {
       const ctx = await ctxFor(w, h, scheme, { reducedMotion: text === 200 ? "reduce" : "no-preference" });
@@ -46,11 +46,16 @@ for (const [w, h] of part === "flows" ? [] : sizes) {
         }
       };
       const shoot = (name) => text === 100 && page.screenshot({ path: `${out}/${tag}-${name}.png` });
-      // The app opens on Recipes, never on Scan, and stays light even when the phone is in dark mode.
-      await page.getByRole("heading", { name: "Recipes", level: 1 }).waitFor({ timeout: 5000 }).catch(() => failures.push(`${tag}: the app does not open on Recipes`));
+      // The app opens on Today, with one dish to cook, and stays light even when the phone is in dark mode.
+      await page.getByRole("heading", { name: "Today", level: 1 }).waitFor({ timeout: 5000 }).catch(() => failures.push(`${tag}: the app does not open on Today`));
+      if ((await page.locator(".pick__title").count()) !== 1) failures.push(`${tag}: Today does not offer a dish`);
+      await shoot("0-today");
+      await check("today empty");
       const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       const light = await page.evaluate((c) => { const el = document.createElement("canvas").getContext("2d"); el.fillStyle = c; el.fillRect(0, 0, 1, 1); const [r, g, b] = el.getImageData(0, 0, 1, 1).data; return (r + g + b) / 3; }, bg);
       if (light < 200) failures.push(`${tag}: the page is not light (background ${bg})`);
+      await page.goto(base + "/#recipes");
+      await page.getByRole("heading", { name: "Recipes", level: 1 }).waitFor();
       // Recipes are grouped by cuisine, and one tap narrows the list to a cuisine.
       const cuisines = page.getByRole("group", { name: "Cuisine" });
       if (!(await cuisines.count())) failures.push(`${tag}: no cuisine choices on Recipes`);
@@ -127,7 +132,7 @@ for (const [w, h] of part === "flows" ? [] : sizes) {
 
 if (part !== "screens") {
 // Undo and "not food": changes happen at once and can be taken back; a correction sticks.
-{
+if (part !== "day") {
   const ctx = await ctxFor(390, 844, "light");
   const page = await ctx.newPage();
   await page.goto(base + "/#scan");
@@ -191,7 +196,7 @@ if (part !== "screens") {
 }
 
 // Spices are named, and a cooked meal comes off the pantry.
-{
+if (part !== "day") {
   const ctx = await ctxFor(390, 844, "light");
   const page = await ctx.newPage();
   const livetext = readFileSync(new URL("../../fixtures/lidl-livetext.txt", import.meta.url), "utf8");
@@ -212,16 +217,19 @@ if (part !== "screens") {
   await page.locator(".ingredients").scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${out}/390-light-10-spices.png` });
   await page.getByRole("button", { name: "Start cooking" }).click();
-  await page.getByRole("button", { name: "Done, update my pantry" }).click();
+  await page.getByRole("button", { name: "Finished cooking" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  if ((await state(page)).diary.length !== 1) failures.push("cooking did not log what you ate");
   const g = (s, id) => s.inventory.filter((i) => i.foodId === id).reduce((a, i) => a + i.grams, 0);
   if (!(g(await state(page), "beef-mince-10") < g(before, "beef-mince-10"))) failures.push("cooking did not take the mince off the pantry");
   await page.getByRole("button", { name: "Undo" }).click();
   if (g(await state(page), "beef-mince-10") !== g(before, "beef-mince-10")) failures.push("undo did not put the cooked food back");
+  if ((await state(page)).diary.length) failures.push("undo left the meal in the diary");
   await ctx.close();
 }
 
 // Failure path: a blurry photo and an unreachable reader keep photos and edits, and say how to fix it.
-{
+if (part !== "day") {
   const make = async (blur) => {
     const p = await browser.newPage({ viewport: { width: 600, height: 900 } });
     await p.setContent(`<pre style="font:22px monospace;padding:30px;margin:0;background:#fff;filter:blur(${blur}px)">${receipt.replace(/</g, "&lt;")}</pre>`);
@@ -294,7 +302,7 @@ if (part !== "screens") {
 }
 
 // Browse: every recipe can be seen with an empty pantry, and what it needs goes on the shopping list.
-{
+if (part !== "day") {
   const ctx = await ctxFor(390, 844, "light");
   const page = await ctx.newPage();
   await page.goto(base + "/#recipes");
@@ -338,13 +346,113 @@ if (part !== "screens") {
   await ctx.close();
 }
 
+// Today: a week planned with one shop, a meal cooked for more than one, leftovers, a snack, a diet, and a backup.
+for (const text of part === "flows" ? [] : [100, 200]) {
+  const ctx = await ctxFor(390, 844, "light", { reducedMotion: text === 200 ? "reduce" : "no-preference", acceptDownloads: true });
+  const page = await ctx.newPage();
+  const at = `today ${text}%`;
+  page.on("pageerror", (e) => failures.push(`${at}: page error ${e.message}`));
+  await page.addInitScript(() => { navigator.canShare = undefined; });
+  if (text !== 100) await page.addInitScript((t) => document.addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = `${t}%`)), text);
+  const layout = async (where) => { for (const f of await layoutProblems(page)) failures.push(`${at} ${where}: ${f}`); };
+  const settle = () => page.waitForTimeout(text === 200 ? 60 : 500);
+  await page.goto(base + "/");
+  if (text === 100) {
+    const cook = await page.locator(".pick .btn--primary").boundingBox();
+    if (!cook || cook.y + cook.height > 844 - 58) failures.push(`${at}: the button to cook is below the fold`);
+  }
+  const first = await page.locator(".pick__title").innerText();
+  await page.getByRole("button", { name: "Another" }).click();
+  if ((await page.locator(".pick__title").innerText()) === first) failures.push(`${at}: Another shows the same dish`);
+
+  await page.getByRole("button", { name: "Plan the week" }).click();
+  await page.getByRole("button", { name: "More: People" }).click();
+  await settle();
+  await layout("plan sheet");
+  await page.getByRole("button", { name: "Plan 4 dinners" }).click();
+  let st = await state(page);
+  if (st.plan?.meals.length !== 4 || new Set(st.plan.meals.map((m) => m.recipe.id)).size !== 4) failures.push(`${at}: the plan is not four different dinners`);
+  await layout("planned week");
+  await page.getByRole("button", { name: /^Add the shop/ }).click();
+  st = await state(page);
+  const listed = st.shopping.length;
+  if (listed < 5) failures.push(`${at}: the plan put only ${listed} items on the list`);
+  // a swap keeps the list in step with the plan
+  await page.getByRole("button", { name: /^Swap / }).nth(1).click();
+  const swapped = await state(page);
+  if (swapped.plan.meals[1].recipe.id === st.plan.meals[1].recipe.id) failures.push(`${at}: the swap kept the dish`);
+  const on = new Set(swapped.shopping.flatMap((i) => i.recipes ?? []));
+  if (on.has(st.plan.meals[1].recipe.title)) failures.push(`${at}: the swapped-out dish is still on the shopping list`);
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  if ((await state(page)).shopping.length) failures.push(`${at}: clearing the plan left its food on the list`);
+  await page.getByRole("button", { name: "Undo" }).click();
+  if ((await state(page)).plan?.meals.length !== 4) failures.push(`${at}: undo did not bring the plan back`);
+
+  // cook tonight's dinner for two, on your own: one eaten, one left over
+  await page.locator(".week__hit").first().click();
+  await settle();
+  await layout("planned recipe");
+  await page.getByRole("button", { name: "Start cooking" }).click();
+  await page.locator(".cook__step input").first().click();
+  await layout("cook mode part way");
+  await page.getByRole("button", { name: "Finished cooking" }).click();
+  await settle();
+  await layout("how did it go");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  st = await state(page);
+  if (st.diary.length !== 1 || st.leftovers[0]?.portions !== 1) failures.push(`${at}: cooking two gave ${st.diary.length} meals and ${st.leftovers[0]?.portions ?? 0} left over`);
+  if (st.plan.meals.filter((m) => m.done).length !== 1) failures.push(`${at}: the cooked dinner is still planned`);
+  await layout("leftovers");
+  if (text === 100) await page.screenshot({ path: `${out}/390-light-11-today.png`, fullPage: true });
+  await page.getByRole("button", { name: /^Eat one portion/ }).click();
+  st = await state(page);
+  if (st.diary.length !== 2 || st.leftovers.length) failures.push(`${at}: eating the leftovers was not logged`);
+
+  await page.getByRole("button", { name: "Add something you ate" }).click();
+  await page.locator(".sheet input.input").fill("2 eggs, 1 banana, unicorn");
+  await settle();
+  await layout("snack sheet");
+  if (!/unicorn/.test(await page.locator(".sheet .alert").innerText())) failures.push(`${at}: the snack sheet does not say what it could not count`);
+  await page.locator(".sheet .toggle").click();
+  await layout("snack numbers");
+  await page.locator(".sheet .toggle").click();
+  await page.getByRole("button", { name: "Log it" }).click();
+  if ((await state(page)).diary.length !== 3) failures.push(`${at}: the snack was not logged`);
+
+  await page.getByRole("button", { name: "Preferences" }).click();
+  await page.getByRole("button", { name: "Vegetarian" }).click();
+  await page.locator("#dislike").fill("mushrooms");
+  await page.getByRole("button", { name: "Leave out" }).click();
+  await settle();
+  await layout("preferences");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Save a backup" }).click()]);
+  const backup = readFileSync(await file.path());
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.goto(base + "/#recipes");
+  await page.getByRole("button", { name: "All recipes" }).click();
+  const titles = await page.locator(".label__title").allInnerTexts();
+  if (!titles.length || titles.some((t) => /chicken|beef|prawn|salmon|mushroom/i.test(t))) failures.push(`${at}: vegetarian shows ${titles.filter((t) => /chicken|beef|prawn|salmon|mushroom/i.test(t)).join(", ") || "nothing"}`);
+  // a new phone: a wrong file changes nothing, the backup brings it all back
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(base + "/?new#today");
+  await page.getByRole("button", { name: "Preferences" }).click();
+  const pick = page.locator(".sheet input[type=file]");
+  await pick.setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  await page.getByText("Nothing was changed").waitFor({ timeout: 3000 }).catch(() => failures.push(`${at}: a wrong backup file is not refused`));
+  await pick.setInputFiles({ name: "b.json", mimeType: "application/json", buffer: backup });
+  await page.locator(".undo").waitFor();
+  st = await state(page);
+  if (st.diary.length !== 3 || st.diets[0] !== "vegetarian") failures.push(`${at}: the backup did not come back whole`);
+  await ctx.close();
+}
+
 // Plate view hides every calorie; a peek ends by itself; your own recipe joins the list and can be edited, deleted and undone.
-for (const text of [100, 200]) {
+for (const text of part === "flows" ? [] : [100, 200]) {
   const ctx = await ctxFor(390, 844, "light", { reducedMotion: text === 200 ? "reduce" : "no-preference" });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => failures.push(`plate ${text}%: page error ${e.message}`));
   if (text !== 100) await page.addInitScript((t) => document.addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = `${t}%`)), text);
-  await page.goto(base + "/");
+  await page.goto(base + "/#recipes");
   const layout = async (where) => { for (const f of await layoutProblems(page)) failures.push(`${where} ${text}%: ${f}`); };
   const calories = () => page.evaluate(() => { const c = document.body.cloneNode(true); c.querySelectorAll("script,noscript").forEach((x) => x.remove()); return (c.textContent.match(/\d+\s*kcal/gi) ?? []).length + [...document.querySelectorAll("[aria-label]")].filter((e) => /\d+ kcal/.test(e.ariaLabel)).length; });
   if (!(await calories())) failures.push("calories are not shown by default");
@@ -392,4 +500,4 @@ if (failures.length) {
   console.error([...new Set(failures)].join("\n"));
   process.exit(1);
 }
-console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, opens on Recipes, stays light with the phone in dark mode, recipes grouped and filtered by cuisine, 100% and 200% text, reduced motion; all recipes can be browsed and shopped for; plate view hides calories; your own recipes can be added, edited and deleted`);
+console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, opens on Today, stays light with the phone in dark mode, recipes grouped and filtered by cuisine, 100% and 200% text, reduced motion; all recipes can be browsed and shopped for; plate view hides calories; your own recipes can be added, edited and deleted; the day, leftovers, week plan, diets and backup work`);

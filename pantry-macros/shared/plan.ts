@@ -116,3 +116,17 @@ export function planMeals(input: PlanInput): Plan {
   }
   return { meals, buy: [...toBuy(meals, input), ...buy] };
 }
+
+const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/** Planned meals still to cook. One you skipped moves to today, and pushes the others along if it must. */
+export function aheadOf<T extends { day: string; done?: boolean }>(meals: T[], today: string): T[] {
+  let free = today;
+  return meals
+    .filter((m) => !m.done)
+    .map((m) => {
+      const day = m.day > free ? m.day : free;
+      free = dayAfter(day);
+      return { ...m, day };
+    });
+}

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import { DEFAULT_STAPLES } from "../shared/foods";
 import { DEFAULT_TARGETS, type TargetSettings } from "../shared/macros";
+import type { Entry, Leftover } from "../shared/diary";
 import type { MyRecipe } from "../shared/mine";
-import type { ShopItem } from "../shared/shopping";
+import type { ShopItem, ShopLine } from "../shared/shopping";
 import { COMMON_SPICES, nameSpices } from "../shared/spices";
 import type { InventoryItem, Recipe } from "../shared/types";
 
-export type Tab = "recipes" | "pantry" | "scan" | "saved" | "shop";
+export type Tab = "today" | "recipes" | "scan" | "pantry" | "shop";
 
 export interface ScanRecord {
   id: string;
@@ -27,6 +28,19 @@ export interface PhotoJob {
   error?: { message: string; fix: string };
 }
 
+export interface PlannedMeal {
+  day: string; // a dayKey
+  recipe: Recipe;
+  done?: boolean;
+}
+
+export interface WeekPlan {
+  servings: number;
+  meals: PlannedMeal[];
+  buy: ShopLine[]; // what it needs from the shop
+  listed: ShopLine[] | null; // what of it went on the shopping list
+}
+
 export interface State {
   inventory: InventoryItem[];
   staples: string[];
@@ -38,6 +52,12 @@ export interface State {
   draft: MyRecipe | null; // one being written, kept until it is added
   writing: boolean; // the form is open
   plate: boolean; // plate view: calories hidden everywhere
+  diary: Entry[]; // what you ate
+  leftovers: Leftover[];
+  plan: WeekPlan | null;
+  people: number; // how many you usually cook for
+  diets: string[];
+  dislikes: string[]; // food ids
   history: ScanRecord[];
   shopping: ShopItem[];
   check: InventoryItem[]; // lines the reader was not sure of, waiting for a tap on Scan
@@ -57,6 +77,12 @@ const initial: State = {
   draft: null,
   writing: false,
   plate: false,
+  diary: [],
+  leftovers: [],
+  plan: null,
+  people: 1,
+  diets: [],
+  dislikes: [],
   history: [],
   shopping: [],
   check: [],
@@ -66,23 +92,27 @@ const initial: State = {
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return initial;
-    const saved = JSON.parse(raw) as Partial<State> & { review?: { items: InventoryItem[] } | null };
-    // an older version kept a review list to confirm: its lines now wait to be checked
-    const { review, ...rest } = saved;
-    const s = { ...initial, ...rest } as State;
-    if (review?.items?.length) s.check = [...(s.check ?? []), ...review.items.map(({ keep: _k, ...i }: InventoryItem & { keep?: boolean }) => i)];
-    // spices used to be one switch; it is now a rack, and saved recipes name theirs
-    if (!saved.spices && saved.staples && !saved.staples.includes("spices")) s.spices = [];
-    if (!s.staples.includes("spices")) s.staples = [...s.staples, "spices"];
-    s.writing = false;
-    s.saved = s.saved.map((r) => nameSpices(r));
-    // a reload mid-read: those photos are waiting again, not reading
-    s.photos = s.photos.map((p) => (p.status === "reading" ? { ...p, status: "queued" } : p));
-    return s;
+    return raw ? hydrate(JSON.parse(raw)) : initial;
   } catch {
     return initial;
   }
+}
+
+/** Saved data from any version, or a backup file, brought up to date. */
+export function hydrate(data: object): State {
+  const saved = data as Partial<State> & { review?: { items: InventoryItem[] } | null };
+  // an older version kept a review list to confirm: its lines now wait to be checked
+  const { review, ...rest } = saved;
+  const s = { ...initial, ...rest } as State;
+  if (review?.items?.length) s.check = [...(s.check ?? []), ...review.items.map(({ keep: _k, ...i }: InventoryItem & { keep?: boolean }) => i)];
+  // spices used to be one switch; it is now a rack, and saved recipes name theirs
+  if (!saved.spices && saved.staples && !saved.staples.includes("spices")) s.spices = [];
+  if (!s.staples.includes("spices")) s.staples = [...s.staples, "spices"];
+  s.writing = false;
+  s.saved = s.saved.map((r) => nameSpices(r));
+  // a reload mid-read: those photos are waiting again, not reading
+  s.photos = s.photos.map((p) => (p.status === "reading" ? { ...p, status: "queued" } : p));
+  return s;
 }
 
 let state: State = typeof localStorage === "undefined" ? initial : load();
@@ -114,12 +144,13 @@ export const uid = () => Math.random().toString(36).slice(2, 10);
 
 /* ------------------------------------------------ the tab lives in the URL */
 
-const TABS: Tab[] = ["recipes", "pantry", "scan", "saved", "shop"];
+const TABS: Tab[] = ["today", "recipes", "scan", "pantry", "shop"];
 
 export function readTab(): Tab {
   const h = location.hash.replace("#", "").split("/")[0] as Tab;
   if (TABS.includes(h)) return h;
-  return "recipes"; // Recipes is the landing page, pantry or not
+  if ((h as string) === "saved") return "recipes"; // Saved is a view on Recipes now
+  return "today"; // what to cook now is the landing page
 }
 
 export function useTab(): [Tab, (t: Tab) => void] {

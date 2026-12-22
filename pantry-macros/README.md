@@ -58,6 +58,6 @@ Any static host can serve the built `dist` folder too. Without the `/api/pantry`
 
 1. On your iPhone, open your Vercel address (or the phone address that `npm start` printed) in Safari.
 2. Tap the Share button, then **Add to Home Screen**, then **Add**.
-3. Open Pantry Macros from the Home Screen icon. Your pantry, saved recipes and lists stay on the phone.
+3. Open Pantry Macros from the Home Screen icon. Your pantry, diary, plans and lists stay on the phone. Use **Today → Preferences → Save a backup** to keep a copy or move to a new one.
 
 Over plain `http://` on your Wi-Fi, iOS does not allow two things: keeping the screen awake in cook mode (the app tells you to turn off Auto-Lock instead) and opening without a connection. Both work from an `https://` address.
