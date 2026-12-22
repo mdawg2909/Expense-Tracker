@@ -4,6 +4,7 @@ import { fitAgainst } from "./macros";
 import type { InventoryItem, Recipe, RecipeIngredient, RecipeStep } from "./types";
 import { cap, kitchenName, slotFor, type Template } from "./templates/kit";
 import { TEMPLATES } from "./templates";
+import { nameSpices, spiceIn } from "./spices";
 
 export { kitchenName, slotFor, type Slot, type Template, type Meal, type Cuisine } from "./templates/kit";
 export { TEMPLATES };
@@ -17,6 +18,8 @@ export interface EngineInput {
   tolerance: number;
   allowExtras: boolean;
   maxExtras?: number;
+  /** Spice ids on the rack. Left out: every spice counts as there. */
+  spices?: string[];
   /** Every recipe, buying whatever is missing: for choosing what to shop for. */
   browse?: boolean;
 }
@@ -25,14 +28,19 @@ type Resolved = { foodId: string; name: string; per100g: Macros; source: string;
 
 function resolver(input: EngineInput) {
   const inv = new Map<string, InventoryItem>();
-  for (const it of input.inventory) if (it.foodId) inv.set(it.foodId, it);
+  for (const it of input.inventory) {
+    if (!it.foodId) continue;
+    const was = inv.get(it.foodId);
+    // the same food held twice (3 eggs and 300 g of eggs) counts together
+    inv.set(it.foodId, was ? { ...it, grams: was.grams == null || it.grams == null ? null : was.grams + it.grams } : it);
+  }
   /** The first food on hand, in enough quantity for what the slot needs of it. */
   return (ids: string[], allowBuy: boolean, need: (id: string) => number = () => 0): Resolved | null => {
     for (const id of ids) {
       const it = inv.get(id);
       const food = FOOD_BY_ID[id];
       if (it && food && (it.grams == null || it.grams >= need(id))) return { foodId: id, name: food.name, per100g: it.per100g ?? food.per100g, source: it.nutritionSource ?? sourceLabel(food), fromInventory: true, staple: false, extra: false, available: it.grams };
-      if (input.staples.includes(id) && food) return { foodId: id, name: food.name, per100g: food.per100g, source: sourceLabel(food), fromInventory: false, staple: true, extra: false, available: null };
+      if ((input.staples.includes(id) || (id === "spices" && input.spices)) && food) return { foodId: id, name: food.name, per100g: food.per100g, source: sourceLabel(food), fromInventory: false, staple: true, extra: false, available: null };
     }
     if (!allowBuy) return null;
     const food = FOOD_BY_ID[ids[0]];
@@ -87,8 +95,20 @@ export function suggestRecipes(input: EngineInput): Recipe[] {
       out.push(tries.reduce((a, b) => (Number(b.fit.within) - Number(a.fit.within) || a.fit.worstPct - b.fit.worstPct) > 0 ? b : a));
     }
   }
+  // a recipe's spices are only known once its method is written: count the missing ones now
+  const affordable = input.browse ? out : out.filter((r) => r.extras.length <= maxExtras);
   // browsing for a shop: fewest things to buy first, then nearest the target
-  return input.browse ? rank(out).sort((a, b) => a.extras.length - b.extras.length) : rank(out);
+  if (!input.browse) return rank(affordable);
+  // nothing in: every recipe is a shop, so the ones that hit the target lead
+  const hit = (r: Recipe) => (input.inventory.length === 0 && r.fit.within ? 0 : 1);
+  return rank(affordable).sort((a, b) => hit(a) - hit(b) || a.extras.length - b.extras.length);
+}
+
+/** The spices you have: the rack, plus any jar scanned into the pantry. */
+function rackOf(input: EngineInput): Set<string> | undefined {
+  if (!input.spices) return undefined;
+  const jars = input.inventory.filter((i) => i.foodId === "spices").map((i) => spiceIn(i.name)?.id);
+  return new Set([...input.spices, ...jars.filter((x): x is string => !!x)]);
 }
 
 /** Fit one template with these picks, then write its title and method from the fitted amounts. */
@@ -103,14 +123,18 @@ function build(t: Template, picks: (Resolved | null)[], input: EngineInput): Rec
     const max = a.max != null ? Math.min(a.max, have) : undefined;
     draft.push((bySlot[i] = { ...r, grams: Math.min(a.grams, have), min: a.min, max, step: a.step ?? 5 }));
   });
-  const recipe = finishRecipe({ id: t.id, title: "", summary: t.summary, minutes: t.minutes, steps: [], origin: "local", cuisine: t.cuisine }, draft, input);
+  const recipe = finishRecipe({ id: t.id, title: "", summary: t.summary, minutes: t.minutes, steps: [], origin: "local", cuisine: t.cuisine, meal: t.meal }, draft, input);
   // title and method are written from the fitted amounts: anything fitted to 0 g reads as absent
   const on = (i: number) => (bySlot[i]?.grams ?? 0) > 0;
   const kept = (i: number) => (on(i) ? shortName(picks[i]) : "");
   const food = (i: number) => (on(i) ? picks[i]!.foodId : "");
   recipe.title = cap(t.title(kept, food));
   recipe.steps = t.steps(kept, food).filter((x): x is RecipeStep => !!x);
-  return recipe;
+  const named = nameSpices(recipe, rackOf(input));
+  // an optional spice you do not have: cook it without
+  const slot = t.slots.findIndex((x, i) => x.optional && picks[i]?.foodId === "spices");
+  if (slot >= 0 && named.spices?.some((x) => x.buy)) return build(t, picks.map((p, i) => (i === slot ? null : p)), input);
+  return named;
 }
 
 export interface DraftIngredient extends Resolved {
@@ -121,7 +145,7 @@ export interface DraftIngredient extends Resolved {
 }
 
 export function finishRecipe(
-  meta: Pick<Recipe, "id" | "title" | "summary" | "minutes" | "steps" | "origin" | "cuisine">,
+  meta: Pick<Recipe, "id" | "title" | "summary" | "minutes" | "steps" | "origin" | "cuisine" | "meal">,
   draft: DraftIngredient[],
   input: Pick<EngineInput, "target" | "tolerance">,
 ): Recipe {

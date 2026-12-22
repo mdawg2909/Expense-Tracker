@@ -45,7 +45,7 @@ function start(id: string, name: string, fat: string, salt: string, pepper: stri
   const s = season(salt, pepper);
   if (id === "chicken-breast" || id === "chicken-thigh")
     return { text: `Cut the ${name} into bite-sized pieces, ${rub ? `toss with ${rub} and ` : ""}${s}. Brown ${inFat(fat)} in a wide pan with a lid over a medium-high heat for 4 minutes; it finishes cooking in the rice.`, minutes: 4 };
-  if (id === "turkey-mince" || id === "beef-mince-5")
+  if (id === "turkey-mince" || id === "beef-mince-5" || id === "beef-mince-10")
     return { text: `Brown the ${name} ${inFat(fat)} in a wide pan with a lid over a high heat for 6–8 minutes, breaking it up, until no pink is left, and ${s}.`, minutes: 8 };
   if (id === "prawns") return { text: `Pat the ${name} dry and ${s}; they go in at the end.` };
   return false;

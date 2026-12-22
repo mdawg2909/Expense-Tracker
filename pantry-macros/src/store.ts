@@ -1,6 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { DEFAULT_STAPLES } from "../shared/foods";
 import { DEFAULT_TARGETS, type TargetSettings } from "../shared/macros";
+import type { ShopItem } from "../shared/shopping";
+import { COMMON_SPICES, nameSpices } from "../shared/spices";
 import type { InventoryItem, Recipe } from "../shared/types";
 
 export type Tab = "recipes" | "pantry" | "scan" | "saved" | "shop";
@@ -12,13 +14,6 @@ export interface ScanRecord {
   count: number;
   names: string[];
   dropped?: { line: string; why: string }[]; // lines left out as not food
-}
-
-export interface ShopItem {
-  id: string;
-  name: string;
-  done: boolean;
-  note?: string;
 }
 
 export interface PhotoJob {
@@ -34,6 +29,7 @@ export interface PhotoJob {
 export interface State {
   inventory: InventoryItem[];
   staples: string[];
+  spices: string[]; // the rack: ids from shared/spices.ts
   targets: TargetSettings;
   allowExtras: boolean;
   saved: Recipe[];
@@ -48,6 +44,7 @@ const KEY = "pantry-macros:v1";
 const initial: State = {
   inventory: [],
   staples: DEFAULT_STAPLES,
+  spices: COMMON_SPICES,
   targets: DEFAULT_TARGETS,
   allowExtras: false,
   saved: [],
@@ -66,6 +63,10 @@ function load(): State {
     const { review, ...rest } = saved;
     const s = { ...initial, ...rest } as State;
     if (review?.items?.length) s.check = [...(s.check ?? []), ...review.items.map(({ keep: _k, ...i }: InventoryItem & { keep?: boolean }) => i)];
+    // spices used to be one switch; it is now a rack, and saved recipes name theirs
+    if (!saved.spices && saved.staples && !saved.staples.includes("spices")) s.spices = [];
+    if (!s.staples.includes("spices")) s.staples = [...s.staples, "spices"];
+    s.saved = s.saved.map((r) => nameSpices(r));
     // a reload mid-read: those photos are waiting again, not reading
     s.photos = s.photos.map((p) => (p.status === "reading" ? { ...p, status: "queued" } : p));
     return s;

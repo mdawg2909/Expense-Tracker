@@ -10,7 +10,7 @@ import type { InventoryItem } from "../../shared/types";
 
 /** Grams in the packs a UK shop sells. */
 export const PACKS: Record<string, number[]> = {
-  "chicken-breast": [300, 650, 1000], "chicken-thigh": [500, 1000], "beef-mince-5": [500, 750], "turkey-mince": [500],
+  "chicken-breast": [300, 650, 1000], "chicken-thigh": [500, 1000], "beef-mince-5": [500, 750], "beef-mince-10": [500, 750], ham: [125, 200, 400], "white-bread": [800], muesli: [750, 1000], "baked-beans": [415, 1660], "turkey-mince": [500],
   salmon: [240, 480], cod: [250, 500], "tuna-water": [110, 330, 440], eggs: [300, 600], tofu: [280, 400], prawns: [165, 225, 300],
   chickpeas: [240, 480], "kidney-beans": [240, 480], lentils: [500, 1000],
   "greek-yogurt-0": [450, 500, 1000], "milk-semi": [1136, 2272], cheddar: [200, 400], "cottage-cheese": [300, 600], feta: [200],

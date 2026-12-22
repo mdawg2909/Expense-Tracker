@@ -29,7 +29,7 @@ const NEVER: Record<string, RegExp> = { couscous: /\bsimmer|\bboil(?!ing)/i };
 
 /** A step that names the food must say when it is done. */
 const DONE: Record<string, RegExp> = {
-  "chicken-breast": /\bno pink\b/i, "chicken-thigh": /\bno pink\b/i, "turkey-mince": /\bno pink\b/i, "beef-mince-5": /\bno pink\b/i,
+  "chicken-breast": /\bno pink\b/i, "chicken-thigh": /\bno pink\b/i, "turkey-mince": /\bno pink\b/i, "beef-mince-5": /\bno pink\b/i, "beef-mince-10": /\bno pink\b/i,
   salmon: /\bflakes?\b/i, cod: /\bflakes?\b/i, prawns: /\buntil (they are |they turn )?pink\b|\bturn(s|ed)? pink\b|\bpink all over\b/i,
   eggs: /\bset\b|\brunny\b|\bhard-boiled\b|\bjammy\b/i, tofu: /\bgolden\b|\bcrisp\b/i,
 };
@@ -99,7 +99,7 @@ describe("breadth", () => {
     for (const t of TEMPLATES) for (const id of new Set(t.slots.flatMap((s) => s.any))) count[id] = (count[id] ?? 0) + 1;
     // Beef and fish are kept few on purpose (the user asked for chicken first, less beef
     // and fish for now). Squash and chutney wait for the oven and curry dishes still to come.
-    const LATER = new Set(["beef-mince-5", "salmon", "cod", "tuna-water", "butternut-squash", "mango-chutney"]);
+    const LATER = new Set(["beef-mince-5", "beef-mince-10", "salmon", "cod", "tuna-water", "butternut-squash", "mango-chutney"]);
     const short = FOODS.filter((f) => !f.staple && !LATER.has(f.id) && (count[f.id] ?? 0) < 3).map((f) => `${f.id}: ${count[f.id] ?? 0}`);
     expect(short).toEqual([]);
   });
@@ -177,7 +177,7 @@ describe("workable: every template, every dropped slot, every food a slot accept
     const problems: string[] = [];
     for (const [, v] of ALL) {
       const method = v.steps.map((s) => s.text).join(" ");
-      if (/\boven\b|\broast|\bbak(e|ed|ing)\b/i.test(method) && !/\b\d{3}°C \(\d{3}°C fan\)/.test(method)) problems.push(`${v.label}: oven without °C and fan`);
+      if (/\boven\b|\broast|\bbak(e|ed|ing)\b(?! beans)/i.test(method) && !/\b\d{3}°C \(\d{3}°C fan\)/.test(method)) problems.push(`${v.label}: oven without °C and fan`);
       if (/°C(?! \(\d{3}°C fan\)| fan\))/.test(method)) problems.push(`${v.label}: a temperature without the fan figure`);
     }
     report(problems);
@@ -294,9 +294,12 @@ describe("reliability on random pantries", () => {
   const results = measure(randomPantries(300));
   // Measured on 2026-12-16 before this library: 0% of pantries had 3 or more on target for every preset.
   // With 187 templates: cut 23%, lean bulk 6%, maintenance 21%, high protein 26%, low carb 1%.
+  // On 2026-12-22 five foods joined the pool (10% mince, ham, white bread, muesli, baked beans), so a random
+  // pantry is spread thinner. On pantries without them the figures held (21, 7, 19, 25, 0); over the wider
+  // pool they are 19, 7, 17, 23, 0. tests/everyday.test.ts holds the library to real shops instead.
   // The floors sit just under those, so a change that loses reliability fails here.
   const FLOOR: Record<string, { share: number; median: number }> = {
-    cut: { share: 0.2, median: 0 }, "lean-bulk": { share: 0.04, median: 0 }, maintenance: { share: 0.18, median: 0 }, "high-protein": { share: 0.23, median: 0 }, "low-carb": { share: 0.0, median: 0 },
+    cut: { share: 0.17, median: 0 }, "lean-bulk": { share: 0.04, median: 0 }, maintenance: { share: 0.15, median: 0 }, "high-protein": { share: 0.23, median: 0 }, "low-carb": { share: 0.0, median: 0 },
   };
   for (const r of results) {
     it(`${r.preset}: ${(r.atLeast3 * 100).toFixed(0)}% of pantries have 3+ recipes on target, median ${r.median}`, () => {

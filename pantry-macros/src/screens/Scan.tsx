@@ -8,6 +8,14 @@ import { useStore, type PhotoJob } from "../store";
 import { Dock, Sheet } from "../ui";
 import { EditSheet } from "./Pantry";
 
+/** Why a line was left out, for the ones worth a second look (till lines are not). */
+const WHY: Record<string, string> = {
+  "not food": "Not food",
+  "you said not food": "You said this is not food",
+  "not for cooking": "A drink or snack, not cooked with",
+  "could not read": "Could not read it",
+};
+
 export function ScanScreen() {
   const s = useStore();
   const [typing, setTyping] = useState(false);
@@ -37,7 +45,7 @@ export function ScanScreen() {
   };
   const skip = (i: InventoryItem) => dropChecked(i, `Skipped ${i.foodId ? i.name : "the line"}`);
   const last = s.history[0];
-  const leftOut = (last?.dropped ?? []).filter((d) => d.why === "not food" || d.why === "you said not food");
+  const leftOut = (last?.dropped ?? []).filter((d) => d.why in WHY);
   const quiet = s.photos.length === 0 && s.check.length === 0;
   const artifact = import.meta.env.MODE === "artifact";
 
@@ -110,12 +118,15 @@ export function ScanScreen() {
       {leftOut.length > 0 && (
         <details class="sources">
           <summary>
-            Last scan left out {leftOut.length} {leftOut.length === 1 ? "line" : "lines"} as not food
+            Last scan left out {leftOut.length} {leftOut.length === 1 ? "line" : "lines"}
           </summary>
           <ul role="list" class="left-out">
             {leftOut.map((d) => (
               <li key={d.line} class="left-out__row">
-                <span class="row__raw">{d.line.replace(/\s+/g, " ")}</span>
+                <span class="row__main">
+                  <span class="row__raw">{d.line.replace(/\s+/g, " ")}</span>
+                  <span class="row__sub">{WHY[d.why]}</span>
+                </span>
                 <button class="btn btn--quiet btn--small" onClick={() => addBack(d.line)} aria-label={`Add back ${d.line.replace(/\s+/g, " ")}`}>
                   Add back
                 </button>

@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import { FOOD_BY_ID, FOODS, matchFood, sourceLabel } from "../../shared/foods";
 import { remember } from "../learned";
 import { describeQty } from "../../shared/receipt";
+import { SPICES } from "../../shared/spices";
 import type { InventoryItem, Unit } from "../../shared/types";
 import { getState, uid, update, useStore } from "../store";
 import { Dock, Sheet } from "../ui";
@@ -13,7 +14,7 @@ export function PantryScreen() {
   const [editing, setEditing] = useState<InventoryItem | null>(null);
   const check = s.inventory.filter((i) => i.uncertain);
   const sure = s.inventory.filter((i) => !i.uncertain).sort((a, b) => a.name.localeCompare(b.name));
-  const stapleFoods = FOODS.filter((f) => f.role === "fat" || f.role === "flavour");
+  const stapleFoods = FOODS.filter((f) => f.id !== "spices" && (f.role === "fat" || f.role === "flavour"));
 
   return (
     <section class="screen screen--dock" aria-labelledby="pantry-h">
@@ -59,25 +60,35 @@ export function PantryScreen() {
       )}
 
       <h2 class="list-head">
+        <span>Spice rack</span>
+        <span class="list-head__count num">{s.spices.length} of {SPICES.length}</span>
+      </h2>
+      <p class="note">Tap the jars you own. Recipes stick to these, and tell you when one is worth buying.</p>
+      <div class="chips chips--wrap" role="group" aria-label="Spice rack">
+        {SPICES.map((x) => {
+          const on = s.spices.includes(x.id);
+          return (
+            <button key={x.id} class="chip" aria-pressed={on} onClick={() => update((st) => ({ spices: on ? st.spices.filter((y) => y !== x.id) : [...st.spices, x.id] }))}>
+              {x.name}
+            </button>
+          );
+        })}
+      </div>
+
+      <h2 class="list-head">
         <span>Always in the cupboard</span>
       </h2>
-      <p class="note">Staples every recipe may use without them being on a receipt.</p>
-      <ul class="rows" role="list">
+      <p class="note">Recipes may use these without them being on a receipt.</p>
+      <div class="chips chips--wrap" role="group" aria-label="Always in the cupboard">
         {stapleFoods.map((f) => {
           const on = s.staples.includes(f.id);
           return (
-            <li key={f.id} class="row">
-              <label class="toggle toggle--row">
-                <span class="toggle__text">
-                  <span>{f.name}</span>
-                </span>
-                <input type="checkbox" role="switch" checked={on} onChange={() => update((st) => ({ staples: on ? st.staples.filter((x) => x !== f.id) : [...st.staples, f.id] }))} />
-                <span class="toggle__track" aria-hidden="true" />
-              </label>
-            </li>
+            <button key={f.id} class="chip" aria-pressed={on} onClick={() => update((st) => ({ staples: on ? st.staples.filter((x) => x !== f.id) : [...st.staples, f.id] }))}>
+              {f.name}
+            </button>
           );
         })}
-      </ul>
+      </div>
 
       <Dock>
         <button class="btn btn--quiet btn--wide" onClick={() => setEditing({ id: "", foodId: null, name: "", quantity: null, unit: "g", grams: null, uncertain: false, source: "manual" })}>
@@ -98,6 +109,7 @@ function ItemRow(props: { item: InventoryItem; onEdit: () => void }) {
         <span class="row__main">
           <span class="row__name">{i.name}</span>
           {i.uncertain && i.reason && <span class="row__reason">{i.reason}</span>}
+          {!i.uncertain && i.note && <span class="row__sub">{i.note}</span>}
           {i.raw && i.uncertain && <span class="row__raw">{i.raw.replace(/\s+/g, " ")}</span>}
         </span>
         <span class="row__qty">{describeQty(i)}</span>

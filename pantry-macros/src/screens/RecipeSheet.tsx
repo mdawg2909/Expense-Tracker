@@ -1,9 +1,13 @@
-import { FOOD_BY_ID } from "../../shared/foods";
+import { ingredientRows } from "../../shared/kitchen";
+import { takeOut } from "../../shared/pantry";
+import { addLines, type ShopLine } from "../../shared/shopping";
+import { haptic } from "../haptic";
+import { offerUndo } from "../undo";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Macros } from "../../shared/foods";
 import type { Recipe } from "../../shared/types";
-import { uid, update, useStore } from "../store";
-import { grams, Icon, Readout, Sheet, Stepper } from "../ui";
+import { getState, update, useStore } from "../store";
+import { Icon, Readout, Sheet, Stepper } from "../ui";
 
 export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tolerance: number; onClose: () => void }) {
   const s = useStore();
@@ -16,6 +20,28 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
   const saved = s.saved.some((x) => x.id === r.id);
   const total = (k: keyof Macros) => r.perServing[k] * servings;
   const toBuy = r.extras.filter((name) => !s.shopping.some((i) => i.name.toLowerCase() === name.toLowerCase() && !i.done));
+
+  function addToList() {
+    const lines: ShopLine[] = [
+      ...r!.ingredients.filter((i) => i.extra && i.foodId !== "spices").map((i) => ({ foodId: i.foodId, name: i.name, grams: i.grams * servings, recipe: r!.title })),
+      ...(r!.spices ?? []).filter((x) => x.buy).map((x) => ({ foodId: "spices", spice: x.id, name: x.name, grams: 0, recipe: r!.title })),
+    ].filter((l) => toBuy.includes(l.name));
+    const before = getState().shopping;
+    update((st) => ({ shopping: addLines(st.shopping, lines) }));
+    offerUndo(`Added ${lines.length} ${lines.length === 1 ? "item" : "items"} to Shopping`, () => update(() => ({ shopping: before })));
+    haptic();
+  }
+
+  /** Cooked: what it used comes off the pantry. */
+  function finish() {
+    const before = getState().inventory;
+    update((st) => ({ inventory: takeOut(st.inventory, r!, servings) }));
+    setCooking(false);
+    props.onClose();
+    offerUndo("Took what you cooked off the pantry", () => update(() => ({ inventory: before })));
+    haptic();
+  }
+  const owned = r.ingredients.some((i) => i.foodId && s.inventory.some((x) => x.foodId === i.foodId && x.grams != null));
 
   return (
     <>
@@ -50,23 +76,19 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
 
         <h3 class="sub">Ingredients</h3>
         <ul class="ingredients" role="list">
-          {r.ingredients.map((i) => (
+          {ingredientRows(r, servings).map((i) => (
             <li key={i.name}>
-              <span class="ingredients__qty">{grams(i.grams * servings)}</span>
+              <span class="ingredients__qty">{i.amount}</span>
               <span class="ingredients__name">
                 {i.name}
-                {i.cookedGrams && <span class="ingredients__cooked num">≈ {grams(i.cookedGrams * servings)} cooked</span>}
+                {(i.also || i.cooked) && <span class="ingredients__also num">{[i.also && `about ${i.also}`, i.cooked].filter(Boolean).join(", ")}</span>}
               </span>
-              {i.extra && <span class="tag tag--buy">Buy</span>}
-              {i.staple && <span class="tag">Staple</span>}
+              {i.tag && <span class={`tag${i.tag === "Buy" ? " tag--buy" : ""}`}>{i.tag}</span>}
             </li>
           ))}
         </ul>
         {toBuy.length > 0 && (
-          <button class="btn btn--quiet btn--wide" onClick={() => update((st) => ({ shopping: [...st.shopping, ...toBuy.map((name) => {
-                const ing = r.ingredients.find((i) => i.extra && i.name.toLowerCase() === name.toLowerCase());
-                return { id: uid(), name, done: false, note: ing ? `${howMuch(ing.foodId, ing.grams * servings)} for ${r.title}` : `For ${r.title}` };
-              })] }))}>
+          <button class="btn btn--quiet btn--wide" onClick={addToList}>
             Add {toBuy.length === 1 ? toBuy[0].toLowerCase() : `${toBuy.length} items`} to the shopping list
           </button>
         )}
@@ -92,7 +114,7 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
           </ul>
         </details>
       </Sheet>
-      {cooking && <CookMode recipe={r} servings={servings} onClose={() => setCooking(false)} />}
+      {cooking && <CookMode recipe={r} servings={servings} onClose={() => setCooking(false)} onFinish={owned ? finish : undefined} />}
     </>
   );
 }
@@ -130,7 +152,7 @@ function useWakeLock() {
   return state;
 }
 
-function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void }) {
+function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void; onFinish?: () => void }) {
   const wake = useWakeLock();
   const [ends, setEnds] = useState<Record<number, number>>({});
   const [now, setNow] = useState(Date.now());
@@ -200,10 +222,10 @@ function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void
         {wake === "on" ? "The screen stays on while this is open." : wake === "denied" ? "The screen could not be kept on. Tap here now and then, or turn off Auto-Lock while you cook." : "This browser cannot keep the screen on. Set Auto-Lock to Never in Settings while you cook."}
       </p>
       <ul class="cook__ingredients" role="list">
-        {r.ingredients.map((i) => (
+        {ingredientRows(r, props.servings).map((i) => (
           <li key={i.name}>
-            <span class="ingredients__qty">{grams(i.grams * props.servings)}</span> {i.name}
-            {i.cookedGrams && <span class="ingredients__cooked num">≈ {grams(i.cookedGrams * props.servings)} cooked</span>}
+            <span class="ingredients__qty">{i.amount}</span> {i.name}
+            {i.also && <span class="ingredients__also num">about {i.also}</span>}
           </li>
         ))}
       </ul>
@@ -227,18 +249,22 @@ function CookMode(props: { recipe: Recipe; servings: number; onClose: () => void
           );
         })}
       </ol>
+      <div class="cook__end">
+        {props.onFinish ? (
+          <>
+            <p class="note">Finished? The food this used comes off your pantry, so the next recipes only count what is left.</p>
+            <button class="btn btn--primary btn--wide" onClick={props.onFinish}>
+              Done, update my pantry
+            </button>
+          </>
+        ) : (
+          <button class="btn btn--primary btn--wide" onClick={props.onClose}>
+            Done
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
 export { Icon };
-
-/** What to buy: whole ones for things sold singly (1 lime, not 10 g), grams otherwise. */
-function howMuch(foodId: string | null, grams: number): string {
-  const f = foodId ? FOOD_BY_ID[foodId] : undefined;
-  if (f?.unitGrams && f.unitName) {
-    const n = Math.max(1, Math.ceil(grams / f.unitGrams - 0.15));
-    return `${n} ${f.unitName}${n === 1 ? "" : "s"}`;
-  }
-  return `${Math.round(grams)} g`;
-}

@@ -31,6 +31,8 @@ export interface Food {
   aliases: string[]; // lowercase words/phrases that identify it in a cleaned line
   unitGrams?: number; // weight of one "each" (egg, banana, onion)
   unitName?: string;
+  pack?: number; // grams in the usual UK pack, for a receipt line that prints no size
+  packEach?: number; // or how many come in the usual pack (apples)
   staple?: boolean; // offered as always-available by default
 }
 
@@ -52,7 +54,9 @@ export const FOODS: Food[] = [
   // Proteins
   f("chicken-breast", "Chicken breast", "protein", ["chicken breast", "chicken fillet", "chicken breast fillet"]),
   f("chicken-thigh", "Chicken thighs", "protein", ["chicken thigh"]),
-  f("beef-mince-5", "Lean beef mince 5%", "protein", ["beef mince", "lean beef mince", "minced beef", "ground beef"]),
+  f("beef-mince-5", "Lean beef mince 5%", "protein", ["beef mince", "lean beef mince", "minced beef", "ground beef"], { pack: 500 }),
+  f("beef-mince-10", "Beef mince 10%", "protein", ["beef steak mince", "steak mince", "beef mince 10%", "mince 10%", "beef mince 12%", "beef mince 15%"], { pack: 500 }),
+  f("ham", "Ham", "protein", ["ham", "smoked ham", "cooked ham", "honey roast ham", "wafer thin ham"], { pack: 200 }),
   f("turkey-mince", "Turkey mince", "protein", ["turkey mince", "ground turkey"]),
   f("salmon", "Salmon fillets", "protein", ["salmon"]),
   f("cod", "Cod fillets", "protein", ["cod"]),
@@ -67,15 +71,18 @@ export const FOODS: Food[] = [
   // Dairy
   f("greek-yogurt-0", "0% Greek-style yoghurt", "dairy", ["greek yoghurt", "greek yogurt", "greek style yoghurt", "greek style yogurt", "yoghurt", "yogurt"]),
   f("milk-semi", "Semi-skimmed milk", "dairy", ["semi skimmed milk", "milk"], { unitGrams: 1030, unitName: "litre" }),
-  f("cheddar", "Mature cheddar", "dairy", ["cheddar", "mature cheddar"]),
+  f("cheddar", "Mature cheddar", "dairy", ["cheddar", "mature cheddar"], { pack: 400 }),
   f("cottage-cheese", "Cottage cheese", "dairy", ["cottage cheese"]),
   f("feta", "Feta", "dairy", ["feta"]),
 
   // Carbs
-  f("basmati-rice", "Basmati rice", "carb", ["basmati rice", "basmati", "rice", "long grain rice"]),
+  f("basmati-rice", "Rice", "carb", ["basmati rice", "basmati", "rice", "long grain rice", "white rice"], { pack: 1000 }),
+  f("white-bread", "White bread", "carb", ["white bread", "medium white", "thick white", "soft white", "white loaf", "toastie loaf", "sliced white"], { unitGrams: 800, unitName: "loaf" }),
+  f("muesli", "Muesli", "carb", ["muesli"], { pack: 750 }),
+  f("baked-beans", "Baked beans", "carb", ["baked beans", "beans in tomato sauce"], { unitGrams: 415, unitName: "tin" }),
   f("oats", "Rolled oats", "carb", ["rolled oats", "porridge oats", "oats"]),
   f("wholewheat-pasta", "Wholewheat pasta", "carb", ["wholewheat pasta", "whole wheat pasta", "wholewheat penne", "wholewheat fusilli"]),
-  f("pasta", "Pasta", "carb", ["pasta", "penne", "fusilli", "spaghetti"]),
+  f("pasta", "Pasta", "carb", ["pasta", "penne", "fusilli", "spaghetti"], { pack: 500 }),
   f("sweet-potato", "Sweet potatoes", "carb", ["sweet potatoes", "sweet potato"], { unitGrams: 200, unitName: "potato" }),
   f("potatoes", "Potatoes", "carb", ["potatoes", "baking potatoes", "maris piper"], { unitGrams: 200, unitName: "potato" }),
   f("wholemeal-bread", "Wholemeal bread", "carb", ["wholemeal bread", "wholemeal loaf", "brown bread", "bread"], { unitGrams: 40, unitName: "slice" }),
@@ -86,11 +93,11 @@ export const FOODS: Food[] = [
   // Veg
   f("broccoli", "Broccoli", "veg", ["broccoli", "tenderstem"]),
   f("spinach", "Spinach", "veg", ["spinach", "baby spinach"]),
-  f("red-onion", "Red onions", "veg", ["red onions", "red onion", "onions", "onion", "brown onions"], { unitGrams: 150, unitName: "onion" }),
+  f("red-onion", "Onions", "veg", ["red onions", "red onion", "onions", "onion", "brown onions"], { unitGrams: 150, unitName: "onion", pack: 1000 }),
   f("chopped-tomatoes", "Chopped tomatoes", "veg", ["chopped tomatoes", "tinned tomatoes", "plum tomatoes"]),
   f("peas", "Frozen peas", "veg", ["garden peas", "peas", "petits pois"]),
   f("red-pepper", "Red peppers", "veg", ["red peppers", "red pepper", "peppers", "pepper"], { unitGrams: 160, unitName: "pepper" }),
-  f("carrots", "Carrots", "veg", ["carrots", "carrot"], { unitGrams: 70, unitName: "carrot" }),
+  f("carrots", "Carrots", "veg", ["carrots", "carrot"], { unitGrams: 70, unitName: "carrot", pack: 1000 }),
   f("mushrooms", "Mushrooms", "veg", ["mushrooms", "chestnut mushrooms"]),
   f("tomatoes", "Tomatoes", "veg", ["cherry tomatoes", "tomatoes", "vine tomatoes"]),
   f("courgette", "Courgettes", "veg", ["courgettes", "courgette"], { unitGrams: 200, unitName: "courgette" }),
@@ -98,7 +105,7 @@ export const FOODS: Food[] = [
 
   // Fruit
   f("bananas", "Bananas", "fruit", ["bananas", "banana"], { unitGrams: 118, unitName: "banana" }),
-  f("apples", "Apples", "fruit", ["apples", "apple"], { unitGrams: 180, unitName: "apple" }),
+  f("apples", "Apples", "fruit", ["apples", "apple"], { unitGrams: 180, unitName: "apple", packEach: 6 }),
   f("blueberries", "Blueberries", "fruit", ["blueberries"]),
   f("avocado", "Avocados", "fat", ["avocados", "avocado"], { unitGrams: 150, unitName: "avocado" }),
   f("lemon", "Lemons", "flavour", ["lemons", "lemon"], { unitGrams: 60, unitName: "lemon" }),
@@ -136,7 +143,7 @@ export const FOODS: Food[] = [
   f("soy-sauce", "Soy sauce", "flavour", ["soy sauce", "soy"]),
   f("salt", "Salt", "flavour", ["salt", "sea salt"], { staple: true }),
   f("black-pepper", "Black pepper", "flavour", ["black pepper"], { staple: true }),
-  f("spices", "Dried spices", "flavour", ["spices", "paprika", "cumin", "chilli powder", "chilli flakes", "mixed herbs", "oregano", "curry powder"], { staple: true }),
+  f("spices", "Dried spices", "flavour", ["spices", "paprika", "smoked paprika", "cumin", "ground cumin", "chilli powder", "chilli flakes", "mixed herbs", "oregano", "curry powder", "turmeric", "garam masala", "cinnamon", "thyme", "five spice", "allspice", "cayenne", "cayenne pepper", "rosemary", "dried mint"], { staple: true, pack: 40 }),
   f("stock-cube", "Stock cube", "flavour", ["stock cube", "stock cubes", "stock"], { staple: true, unitGrams: 10, unitName: "cube" }),
 ];
 
@@ -160,6 +167,9 @@ export function matchFood(phrase: string): { food: Food; alias: string } | null 
       if (score > bestScore) [best, bestScore] = [{ food, alias }, score];
     }
   }
+  // the figure on the pack says which mince it is, whatever the cut is called
+  const fat = best?.food.id.startsWith("beef-mince") ? p.match(/ (\d{1,2})%/) : null;
+  if (best && fat) best = { ...best, food: FOOD_BY_ID[Number(fat[1]) <= 7 ? "beef-mince-5" : "beef-mince-10"] };
   return best;
 }
 

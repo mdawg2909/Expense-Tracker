@@ -60,7 +60,7 @@ export async function prepare(file: Blob): Promise<{ blob: Blob; sharpness: numb
   bitmap.close?.();
   const sharpness = laplacianVariance(ctx, w, h);
   const img = ctx.getImageData(0, 0, w, h);
-  img.data.set(greyToRgba(enhance(img.data, w, h)));
+  img.data.set(greyToRgba(enhance(img.data, w, h, sharpness)));
   ctx.putImageData(img, 0, 0);
   const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("encode failed"))), "image/jpeg", 0.82));
   return { blob, sharpness };
@@ -83,11 +83,10 @@ function laplacianVariance(src: CanvasRenderingContext2D, w: number, h: number):
 export const BLUR_THRESHOLD = 60;
 /**
  * Under this it reads, but less reliably: everything it finds waits to be
- * checked instead of going straight in. On the training photos blurry ones
- * scored 79 to 472 and every other condition 683 or more; among their sure
- * items 20 of 153 were wrong against 6 of 259 for the rest.
+ * checked instead of going straight in. Among the sure items on blurry
+ * training photos 20 of 153 were wrong, against 6 of 259 for the rest.
  */
-export const SOFT_THRESHOLD = 600;
+export { SOFT_THRESHOLD } from "../shared/enhance";
 
 export async function toBase64(blob: Blob): Promise<string> {
   const buf = new Uint8Array(await blob.arrayBuffer());

@@ -73,9 +73,25 @@ export function unsharp(g: Uint8ClampedArray, w: number, h: number, radius: numb
   return out;
 }
 
-/** The full clean-up: RGBA in, one grey channel out. */
-export function enhance(rgba: Uint8ClampedArray, w: number, h: number): Uint8ClampedArray {
-  return unsharp(autocontrast(toGrey(rgba, w, h), CONTRAST_CUTOFF), w, h, SHARPEN_RADIUS, SHARPEN_AMOUNT);
+/**
+ * Sharpness (see `sharpness` below) under which a photo counts as blurry. On
+ * the training photos blurry ones scored 79 to 472, every other kind 683 or more.
+ */
+export const SOFT_THRESHOLD = 600;
+/** Smoothing for a photo that is already sharp. */
+export const SMOOTH_RADIUS = 1.2;
+
+/**
+ * The full clean-up: RGBA in, one grey channel out. Only a blurry photo is
+ * sharpened. In a sharp one that would lift paper grain, a wooden table and a
+ * screen's own pixels into marks the reader takes for letters, so it is
+ * smoothed instead: on a real Lidl photo that took the foods found from 6 of
+ * 12 to 11.
+ */
+export function enhance(rgba: Uint8ClampedArray, w: number, h: number, sharp: number): Uint8ClampedArray {
+  const g = autocontrast(toGrey(rgba, w, h), CONTRAST_CUTOFF);
+  if (sharp < SOFT_THRESHOLD) return unsharp(g, w, h, SHARPEN_RADIUS, SHARPEN_AMOUNT);
+  return Uint8ClampedArray.from(blur(g, w, h, SMOOTH_RADIUS));
 }
 
 /** Grey back to opaque RGBA, for a canvas. */

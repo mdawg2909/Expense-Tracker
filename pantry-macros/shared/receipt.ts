@@ -1,4 +1,5 @@
 import { FOOD_BY_ID, FOODS, matchFood } from "./foods";
+import { spiceIn } from "./spices";
 import type { InventoryItem, Unit } from "./types";
 
 /** Shelf-edge and till abbreviations seen on UK supermarket receipts. */
@@ -13,6 +14,7 @@ const ABBREV: Record<string, string> = {
   tna: "tuna", chnks: "chunks", chnk: "chunks", sprg: "spring", wtr: "water", brine: "brine",
   bnna: "bananas", bnns: "bananas", bananas: "bananas", appl: "apples", blbry: "blueberries", avo: "avocado", avoc: "avocados",
   lge: "large", lrg: "large", med: "medium", fr: "free", rng: "range", frrng: "free range", org: "organic", ess: "essentials", vlu: "value",
+  semskimd: "semi skimmed milk", semskim: "semi skimmed milk", biscu: "biscuits", bisc: "biscuits",
   pb: "peanut butter", olv: "olive", oliv: "olive", evoo: "extra virgin olive oil", btr: "butter",
 };
 
@@ -22,10 +24,17 @@ const NON_FOOD = [
   "deodorant", "deo", "toilet roll", "toilet tissue", "loo roll", "kitchen roll", "bin bags", "foil", "cling film", "batteries", "nappies", "tissues",
   "cleaner", "sponge", "bin liners", "liners", "capsules", "non bio", "light bulb", "fabric", "laundry", "dishwasher", "razor", "hand wash", "handwash", "lynx", "magazine", "card", "stamps", "lottery",
 ];
+// Food you buy but would not cook with: drinks, sweets and snacks. Left out with
+// its own reason, so a receipt full of them does not fill the pantry.
+const NOT_COOKING = [
+  "orange juice", "apple juice", "fruit juice", "juice drink", "smoothie", "tea", "tea bags", "teabags", "coffee", "cola", "lemonade", "energy drink", "fizzy",
+  "squash drink", "wine", "beer", "lager", "cider", "biscuits", "custard creams", "digestives", "bourbons", "cookies", "crisps", "chocolate", "sweets", "doughnuts", "cake",
+];
 // Till lines that are not products at all.
 const TILL = /\b(sub ?total|total|balance|change|cash|visa|mastercard|debit|credit|contactless|card ending|auth|merchant|vat|saving|savings|promotion|multibuy|discount|points|loyalty|reward|receipt|thank|items?\b.*sold|tel\b|store\b|served by|till\b|\bop\s+\d|refund|amount due|reg\b|pan\b|aid\b)/i;
 const DATE_TIME = /\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b|\b\d{1,2}:\d{2}\b/;
-const PRICE = /-?£?\s?\d+\.\d{2}\s*[a-z]?$/i;
+// a price, with a comma for the point as iPhone Live Text sometimes reads it ("1,42 A")
+const PRICE = /-?£?\s?\d+[.,]\d{2}\s*[a-z]?$/i;
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -88,12 +97,67 @@ let VOCAB: Set<string> | null = null;
 const vocab = () =>
   (VOCAB ??= new Set([...Object.keys(ABBREV), ...Object.values(ABBREV), ...FOODS.flatMap((f) => [...f.aliases, f.name.toLowerCase()])].flatMap((w) => w.split(/\s+/))));
 
-/** A photo reader's one-letter slip ("CHIN" for CHKN): the known abbreviation one letter away. */
-function ocrNeighbour(w: string): string | null {
-  if (w.length < 4 || vocab().has(w)) return null;
-  const near = Object.keys(ABBREV).filter((k) => k.length === w.length && [...k].filter((c, i) => c !== w[i]).length === 1);
-  return near.length === 1 ? near[0] : null;
+/** One letter changed, added or missing: "chin" and "chkn", "reef" and "beef", "spaghettic" and "spaghetti". */
+function oneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1 || a === b) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
+
+/**
+ * A photo reader's one-letter slip: the one known word a letter away, as it
+ * expands. Never for a word that is only a plural or a cut-off of a known one,
+ * which the matcher already reads.
+ */
+function ocrNeighbour(w: string): string | null {
+  if (w.length < 4 || vocab().has(w) || NEUTRAL.has(w)) return null;
+  if ([w + "s", w + "es", stem(w)].some((v) => vocab().has(v)) || [...vocab()].some((v) => v.length > w.length && v.startsWith(w))) return null;
+  const words = [...vocab()].filter((k) => k.length >= 4 && oneEdit(k, w));
+  // the first letter is rarely the misread one, so "chin" is "chkn" before it is "thin"
+  const sameStart = words.filter((k) => k[0] === w[0]);
+  const near = new Set((sameStart.length ? sameStart : words).map((k) => ABBREV[k] ?? k));
+  return near.size === 1 ? [...near][0] : null;
+}
+
+const SIZE_TOKEN = /^(\d+(\.\d+)?(x\d+(\.\d+)?)?(kg|[kx][g6]|p[1il]|g|ml|cl|l|ltr|litre|pt|pints?|pk|pack|%)?|x\d+|pk\d+)$/i;
+const knownWord = (t: string) => {
+  const w = t.toLowerCase();
+  return vocab().has(w) || NEUTRAL.has(w) || w in ABBREV;
+};
+
+/**
+ * What a photo reader adds around a product name: a stray mark before it
+ * ("#9", "al"), anything after a ruled line ("|"), and broken price text after
+ * it ("a2 A", "LU A290A", "1,794 [8"). Sizes and counts stay.
+ */
+export function trimNoise(body: string): string {
+  // a price in the middle ends the name; what follows is the tax letter and marks
+  const cut = body.split("|")[0].replace(/^(.*[a-z]{3}.*?)\s£?\d{1,3}[.,]\d{2}(?![\d%])(?!\s*(kg|g|ml|cl|l)\b).*$/i, "$1");
+  // past a wide gap comes the price column: only a size or a word it knows belongs to the name
+  const [name, ...columns] = (/[a-z]{2}/i.test(cut) ? cut : body).trim().split(/\s{3,}/);
+  const kept = /[a-z]{3}/i.test(name) ? columns.flatMap((c) => c.split(/\s+/)).filter((t) => (SIZE_TOKEN.test(t) && /[a-z%]/i.test(t)) || (t.length > 2 && knownWord(t))) : columns;
+  const words = [name, ...kept].join(" ").split(/\s+/).filter(Boolean);
+  // "89", "98°": a line's edge read as digits; nobody buys 89 of a thing
+  if (words.length > 1 && /^\d{2,3}\W?$/.test(words[0]) && parseInt(words[0], 10) > 30 && /^[a-z]{3}/i.test(words[1])) words.shift();
+  if (words.length > 1 && words[0].length <= 3 && !/^\d+$/.test(words[0]) && !knownWord(words[0].replace(/[^a-z]/gi, "")) && words.slice(1).some((w) => /[a-z]{3}/i.test(w))) words.shift();
+  let trimmed = false;
+  while (words.length > 1) {
+    const t = words.at(-1)!;
+    const junk = /^[^a-z0-9]+$/i.test(t) || (!SIZE_TOKEN.test(t) && (/\d/.test(t) || (t.length <= 2 && !knownWord(t)))) || (trimmed && /^\d$/.test(t));
+    if (!junk) break;
+    words.pop();
+    trimmed = true;
+  }
+  return words.join(" ");
+}
+
+/** A till that runs words together, "BakedBeansInTomSauce", read as words. Two parts stay ("SemSkimd"). */
+const splitJoined = (t: string) => t.replace(/\b[A-Za-z]*[a-z][A-Z][A-Za-z]*\b/g, (w) => {
+  const parts = w.split(/(?<=[a-z])(?=[A-Z])/);
+  return parts.length >= 3 ? parts.join(" ") : w;
+});
 
 function expand(text: string, ocr = false): { text: string; unknown: string[] } {
   const unknown: string[] = [];
@@ -107,7 +171,7 @@ function expand(text: string, ocr = false): { text: string; unknown: string[] } 
       const near = ocr ? ocrNeighbour(w) : null;
       if (near) {
         unknown.push(w); // corrected, so the person checks it
-        return ABBREV[near];
+        return near;
       }
       // a short consonant cluster is an abbreviation we could not expand
       if (/^[a-z]{2,6}$/.test(w) && !/[aeiouy]/.test(w)) unknown.push(w);
@@ -136,9 +200,9 @@ const stem = (w: string) => w.replace(/(es|s)$/, "");
 
 /** Variety and cut words that stay the same food: gala apples, salted butter, split lentils. */
 export const VARIETY: Record<string, string> = {
-  "turkey-mince": "breast", lentils: "split", honey: "clear set squeezy runny", "peanut-butter": "smooth crunchy", butter: "salted unsalted spreadable",
+  "turkey-mince": "breast", spices: "ground dried mild hot sweet leaf leaves chinese powder", lentils: "split", honey: "clear set squeezy runny", "peanut-butter": "smooth crunchy", butter: "salted unsalted spreadable",
   spinach: "leaf", apples: "gala braeburn pink lady jazz granny smith royal cox", avocado: "ripe ripen", "olive-oil": "virgin pure", mushrooms: "closed cup chestnut button white",
-  lemon: "unwaxed waxed", "basmati-rice": "easy cook", "soy-sauce": "dark light", feta: "greek pdo cheese", potatoes: "white maris piper king edward baking", quinoa: "white",
+  lemon: "unwaxed waxed", muesli: "fruit nut swiss style crunchy", "baked-beans": "tomato sauce", "white-bread": "soft sliced toastie", ham: "smoked cooked honey roast wafer thin sliced", "basmati-rice": "easy cook", "soy-sauce": "dark light", feta: "greek pdo cheese", potatoes: "white maris piper king edward baking", quinoa: "white",
   tomatoes: "salad cherry vine", "chopped-tomatoes": "italian", garlic: "bulb bulbs", chickpeas: "water", "kidney-beans": "water", couscous: "cous",
 };
 
@@ -171,7 +235,7 @@ export const NOT_FOOD = "not-food";
 export function lineKey(line: string): string {
   return line
     .toLowerCase()
-    .replace(/-?£?\s?\d+\.\d{2}(\s+[a-z])?\s*$/g, " ")
+    .replace(/-?£?\s?\d+[.,]\d{2}(\s+[a-z])?\s*$/g, " ")
     .replace(/\b\d+(\.\d+)?\s*(x\s*\d+(\.\d+)?\s*)?(kg|g|ml|cl|l|ltr|litre|pt|pints?|pk|pack)\b/g, " ")
     .replace(/[^a-z]+/g, " ")
     .trim();
@@ -188,7 +252,9 @@ export interface ParseResult {
  */
 export function parseLines(input: string, source: InventoryItem["source"] = "receipt", learned: Learned = {}): ParseResult {
   const byLine = input.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const receiptLike = byLine.filter((l) => PRICE.test(l)).length >= 3;
+  // a photo reader often breaks the price's ending ("0.474 §"), so a money-like number anywhere counts too
+  const MONEY = /(^|\s)£?\d+[.,]\d{2,3}(?!\s*(kg|g|ml|cl|l)\b)/i;
+  const receiptLike = byLine.filter((l) => PRICE.test(l)).length >= 3 || byLine.filter((l) => MONEY.test(l)).length >= 4;
   // typed lists may be comma separated; receipts never are
   const rawLines = receiptLike ? byLine : byLine.flatMap((l) => l.split(/,|;/)).map((l) => l.trim()).filter(Boolean);
   const items: InventoryItem[] = [];
@@ -199,6 +265,9 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
   const isProductLine = (l: string) => PRICE.test(l) && /[a-z]{2}/i.test(l.replace(PRICE, "")) && !TILL.test(l);
   const columns = receiptLike && !rawLines.some(isProductLine);
   const firstPriced = receiptLike && !columns ? rawLines.findIndex((l) => PRICE.test(l) && !TILL.test(l)) : 0;
+  // where the products start: at the first price, or a little above it when a photo lost a food's own price
+  let start = firstPriced - (isItemWithoutPrice(rawLines, firstPriced) ? 1 : 0);
+  while (receiptLike && start > 0 && firstPriced - start < 3 && lostItsPrice(rawLines[start - 1])) start--;
   let seenFood = false;
   let ended = false;
   let lastItem: InventoryItem | null = null; // the line above made this item; a dropped line clears it
@@ -206,13 +275,13 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
   for (const [index, line] of rawLines.entries()) {
     const above = lastItem;
     lastItem = null;
-    if (receiptLike && (index < firstPriced - (isItemWithoutPrice(rawLines, firstPriced) ? 1 : 0) || ended)) {
+    if (receiptLike && (index < start || ended)) {
       dropped.push({ line, why: ended ? "footer" : "header" });
       continue;
     }
     if (receiptLike && /^(sub ?total|total|balance due)\b/i.test(line)) ended = /^total\b/i.test(line) || ended;
     // savings, discounts and refunds print a negative price
-    if (receiptLike && /-\s?£?\s?\d+\.\d{2}\s*[a-z]?$/i.test(line)) {
+    if (receiptLike && /-\s?£?\s?\d+[.,]\d{2}\s*[a-z]?$/i.test(line)) {
       dropped.push({ line, why: "saving" });
       continue;
     }
@@ -230,7 +299,7 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
       const prev = above;
       if (prev) {
         const g = Math.round(Number(weighed[1]) * 1000);
-        Object.assign(prev, { quantity: g, unit: "g", grams: g });
+        Object.assign(prev, { quantity: g, unit: "g", grams: g, note: undefined });
         if (prev.foodId && prev.reason?.startsWith("No pack size")) Object.assign(prev, { uncertain: false, reason: undefined });
       }
       continue;
@@ -243,7 +312,12 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
       continue;
     }
     let body = line.replace(/@\s*£?\d+\.\d{2}\s*\/\s*kg/i, " ").replace(PRICE, " ").trim();
+    if (receiptLike) body = splitJoined(trimNoise(body));
     if (!body) continue;
+    if (receiptLike && !/[a-z]{2}/i.test(body)) {
+      dropped.push({ line, why: "could not read" });
+      continue;
+    }
     const ocr = receiptLike ? fixOcrSize(body) : { text: body, odd: false };
     body = ocr.text;
     const taught = learned[lineKey(line)];
@@ -256,12 +330,22 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
       dropped.push({ line, why: "not food" });
       continue;
     }
+    const treat = !taught && NOT_COOKING.find((w) => new RegExp(`\\b${w}\\b`, "i").test(expand(body).text));
+    if (treat) {
+      dropped.push({ line, why: "not for cooking" });
+      continue;
+    }
 
     const { rest, qty, count } = parseQuantity(body);
     const { text: expanded, unknown } = expand(rest, receiptLike);
     const hit = taught && FOOD_BY_ID[taught] ? { food: FOOD_BY_ID[taught], alias: "" } : longer(matchFood(expanded), matchFood(rest)) ?? (receiptLike ? finishCutWord(expanded) : null);
     if (columns && !seenFood && !hit) {
       dropped.push({ line, why: "header" });
+      continue;
+    }
+    // on a receipt whose products carry prices, a line with neither a price nor a food is the reader's noise
+    if (receiptLike && !columns && !hit && !PRICE.test(line)) {
+      dropped.push({ line, why: "could not read" });
       continue;
     }
     if (hit) seenFood = true;
@@ -277,8 +361,15 @@ export function parseLines(input: string, source: InventoryItem["source"] = "rec
       raw: line,
       source,
     };
-    // a thing sold singly prints no size: one of it
-    if (hit && receiptLike && item.quantity == null && hit.food.unitGrams) Object.assign(item, { quantity: 1, unit: "each", grams: null });
+    if (item.foodId === "spices") item.name = spiceIn(expanded)?.name ?? item.name; // which jar it is
+    // no size printed: the usual pack, said so; a thing sold singly is one of it
+    if (hit && receiptLike && item.quantity == null) {
+      const { pack, packEach, unitGrams } = hit.food;
+      if (packEach && unitGrams) Object.assign(item, { quantity: packEach, unit: "each", grams: packEach * unitGrams });
+      else if (pack) Object.assign(item, { quantity: pack, unit: "g", grams: pack });
+      else if (unitGrams) Object.assign(item, { quantity: 1, unit: "each", grams: null });
+      if (pack || packEach) item.note = `Usual pack size, ${describeQty(item)}. Change it if yours was different.`;
+    }
     if (hit && item.grams == null && item.unit === "each" && hit.food.unitGrams) item.grams = item.quantity! * hit.food.unitGrams;
     if (hit && item.quantity == null && hit.food.unitGrams && hit.food.unitName && source !== "receipt") {
       // typed "6 eggs": the leading count is the quantity
@@ -334,7 +425,7 @@ function finishCutWord(text: string): ReturnType<typeof matchFood> {
  * round pack size after the fix, so the person checks it.
  */
 export function fixOcrSize(body: string): { text: string; odd: boolean } {
-  let text = body.replace(/\b(\d+(?:\.\d+)?)\s*[KX][G6]\b/gi, "$1KG").replace(/\b[\dOo]*\d[\dOo]*(?=(?:kg|g|ml|l)\b)/gi, (t) => t.replace(/[Oo]/g, "0"));
+  let text = body.replace(/\b(\d+(?:\.\d+)?)\s*[KX][G6]\b/gi, "$1KG").replace(/\b(\d)P[1Il]\b/g, "$1PT").replace(/\b[\dOo]*\d[\dOo]*(?=(?:kg|g|ml|l)\b)/gi, (t) => t.replace(/[Oo]/g, "0"));
   if (/\d\s*(kg|g|ml|cl|l|ltr)\b/i.test(text)) return { text, odd: false };
   let odd = false;
   text = text
@@ -350,6 +441,12 @@ function isItemWithoutPrice(lines: string[], firstPriced: number): boolean {
   return firstPriced > 0 && /^\d+\s*@|^\d+(\.\d+)?\s*kg\s*@/i.test(lines[firstPriced]);
 }
 
+/** A food in the name column with only marks where its price should be. */
+function lostItsPrice(line: string): boolean {
+  const [name, ...rest] = line.split("|")[0].trim().split(/\s{5,}/);
+  return rest.length > 0 && !TILL.test(line) && !!matchFood(expand(splitJoined(name), true).text);
+}
+
 function scale(item: InventoryItem, n: number) {
   if (item.quantity != null) item.quantity *= n;
   if (item.grams != null) item.grams *= n;
@@ -360,12 +457,13 @@ export function mergeItems(items: InventoryItem[]): InventoryItem[] {
   const out: InventoryItem[] = [];
   for (const it of items) {
     // a line held for a tap stays on its own, so a guess never hides inside a sure item
-    const same = it.foodId && !it.uncertain && out.find((o) => o.foodId === it.foodId && o.unit === it.unit && !o.uncertain);
+    const same = it.foodId && !it.uncertain && out.find((o) => o.foodId === it.foodId && o.unit === it.unit && !o.uncertain && (o.foodId !== "spices" || o.name === it.name));
     if (same) {
       same.quantity = same.quantity != null && it.quantity != null ? same.quantity + it.quantity : same.quantity ?? it.quantity;
       same.grams = same.grams != null && it.grams != null ? same.grams + it.grams : same.grams ?? it.grams;
       same.uncertain = same.uncertain || it.uncertain;
       same.reason = same.reason ?? it.reason;
+      same.note = same.note ?? it.note;
     } else out.push({ ...it });
   }
   return out;

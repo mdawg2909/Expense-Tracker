@@ -32,7 +32,7 @@ export function prepareNode(file: string): { image: Buffer; ms: number; sharpnes
   const rgba = new Uint8ClampedArray(data.buffer, data.byteOffset, data.length);
   const small = shrink(toGrey(rgba, width, height), width, height);
   const sharp = sharpness(small.g, small.w, small.h);
-  const grey = enhance(rgba, width, height);
+  const grey = enhance(rgba, width, height, sharp);
   const image = jpeg.encode({ data: greyToRgba(grey), width, height }, 82).data as Buffer;
   return { image, ms: Date.now() - t, sharpness: sharp };
 }

@@ -1,15 +1,15 @@
 /** Shared by the recipe tests: what names each food in a method, and sensible servings. */
 // What a cook would read as naming each food. Staples may be named generically.
 export const MENTION: Record<string, RegExp> = {
-  "chicken-breast": /\bchicken\b/i, "chicken-thigh": /\bchicken\b/i, "beef-mince-5": /\bbeef\b|\bmince\b/i, "turkey-mince": /\bturkey\b|\bmince\b/i,
+  "chicken-breast": /\bchicken\b/i, "chicken-thigh": /\bchicken\b/i, "beef-mince-5": /\bbeef\b|\bmince\b/i, "beef-mince-10": /\bbeef\b|\bmince\b/i, ham: /\bham\b/i, "white-bread": /\bbread\b|\btoast\b/i, muesli: /(?<!Bircher )\bmuesli\b/i, "baked-beans": /(?<!(green|kidney) )\bbeans\b/i, "turkey-mince": /\bturkey\b|\bmince\b/i,
   salmon: /\bsalmon\b/i, cod: /\bcod\b/i, "tuna-water": /\btuna\b/i, eggs: /\beggs?\b(?! noodles)/i, tofu: /\btofu\b/i, prawns: /\bprawns?\b/i,
   chickpeas: /\bchickpeas?\b/i, "kidney-beans": /\bkidney beans?\b|(?<!green )\bbeans\b/i, lentils: /\blentils?\b/i,
   "greek-yogurt-0": /\byog(h)?urt\b/i, "milk-semi": /(?<!coconut )\bmilk\b/i, cheddar: /\bcheddar\b|(?<!(cottage|soft) )\bcheese\b/i, "cottage-cheese": /\bcottage cheese\b/i, feta: /\bfeta\b/i,
-  "basmati-rice": /\brice\b(?! noodles)/i, oats: /\boats\b/i, "wholewheat-pasta": /\bpasta\b|\bspaghetti\b/i, pasta: /\bpasta\b|\bspaghetti\b/i,
+  "basmati-rice": /(?<!cauliflower )\brice\b(?! noodles)/i, oats: /\boats\b/i, "wholewheat-pasta": /\bpasta\b|\bspaghetti\b/i, pasta: /\bpasta\b|\bspaghetti\b/i,
   "sweet-potato": /\bsweet potato(es)?\b/i, potatoes: /(?<!sweet )\bpotato(es)?\b/i, "wholemeal-bread": /\bbread\b|\btoast\b/i, "tortilla-wraps": /\bwraps?\b|(?<!Spanish )\btortillas?\b/i,
   couscous: /\bcouscous\b/i, quinoa: /\bquinoa\b/i,
   broccoli: /\bbroccoli\b/i, spinach: /\bspinach\b/i, "red-onion": /(?<!spring )\bonions?\b/i, "chopped-tomatoes": /\btomato(es)?\b/i, peas: /(?<!rice and )\bpeas\b/i,
-  "red-pepper": /(?<!black |salt and |lemon )\bpeppers?\b/i, carrots: /\bcarrots?\b/i, mushrooms: /\bmushrooms?\b/i, tomatoes: /\btomato(es)?\b/i, courgette: /\bcourgettes?\b/i, garlic: /\bgarlic\b/i,
+  "red-pepper": /(?<!black |cayenne |salt and |lemon )\bpeppers?\b/i, carrots: /\bcarrots?\b/i, mushrooms: /\bmushrooms?\b/i, tomatoes: /\btomato(es)?\b/i, courgette: /\bcourgettes?\b/i, garlic: /\bgarlic\b/i,
   bananas: /\bbananas?\b/i, apples: /\bapples?\b/i, blueberries: /\bblueberr(y|ies)\b/i, avocado: /\bavocados?\b/i, lemon: /\blemons?\b/i,
   "olive-oil": /\boil\b/i, butter: /(?<!peanut )\bbutter\b/i, "peanut-butter": /\bpeanut butter\b/i, honey: /\bhoney\b/i, "soy-sauce": /\bsoy\b/i,
   salt: /\bsalt(ed)?\b|\bseason/i, "black-pepper": /\bblack pepper\b|\bseason/i,
@@ -24,7 +24,7 @@ export const MENTION: Record<string, RegExp> = {
 
 /** Sensible raw grams per serving, by food. A slot may go to 0 only where the low end is 0. */
 export const RANGE: Record<string, [number, number]> = {
-  "chicken-breast": [90, 280], "chicken-thigh": [90, 280], "beef-mince-5": [90, 280], "turkey-mince": [90, 280], salmon: [90, 280], cod: [90, 280], prawns: [90, 280],
+  "chicken-breast": [90, 280], "chicken-thigh": [90, 280], "beef-mince-5": [90, 280], "beef-mince-10": [90, 280], ham: [30, 120], "white-bread": [40, 120], muesli: [40, 100], "baked-beans": [100, 415], "turkey-mince": [90, 280], salmon: [90, 280], cod: [90, 280], prawns: [90, 280],
   "tuna-water": [50, 220], tofu: [80, 280], eggs: [50, 200], chickpeas: [30, 240], "kidney-beans": [30, 240], lentils: [30, 100],
   "greek-yogurt-0": [0, 400], "milk-semi": [0, 400], cheddar: [0, 60], feta: [0, 60], "cottage-cheese": [0, 300],
   "basmati-rice": [40, 130], pasta: [40, 130], "wholewheat-pasta": [40, 130], couscous: [40, 130], quinoa: [40, 130], oats: [30, 100],

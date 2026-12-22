@@ -213,7 +213,7 @@ async function withLiveNutrition(local: ParseResult): Promise<ParseResult> {
 
 /** Typed lists work offline: the server adds live nutrition for foods the tables lack. */
 export async function submitText(text: string): Promise<{ added: number; check: number }> {
-  const local = parseLines(text, /£\d/.test(text) ? "receipt" : "typed", getLearned());
+  const local = parseLines(text, /£\s?\d/.test(text) || (text.match(/(^|\s)\d+[.,]\d{2}(\s*[A-D])?\s*$/gm) ?? []).length >= 3 ? "receipt" : "typed", getLearned());
   session = null;
   const r = takeIn({ ...(await withLiveNutrition(local)), kind: "list", via: "parser" });
   if (r.added) maybeOpenRecipes();

@@ -12,6 +12,12 @@ describe("browse: every recipe, with what to buy", () => {
     expect(all.length).toBeGreaterThanOrEqual(Math.floor(TEMPLATES.length * 0.9));
     expect(all.every((r) => r.extras.length > 0)).toBe(true);
   });
+  it("with nothing in, opens on recipes that hit the target", () => {
+    const all = suggestRecipes({ inventory: [], staples: DEFAULT_STAPLES, target, tolerance: 10, allowExtras: true, browse: true });
+    const hits = all.filter((r) => r.fit.within).length;
+    expect(hits).toBeGreaterThan(50);
+    expect(all.slice(0, hits).every((r) => r.fit.within)).toBe(true);
+  });
   it("puts recipes you can nearly make first", () => {
     const all = suggestRecipes({ inventory: [chicken], staples: DEFAULT_STAPLES, target, tolerance: 10, allowExtras: true, browse: true });
     const counts = all.map((r) => r.extras.length);

@@ -168,13 +168,41 @@ const OAT_DISHES: Dish[] = [
       { text: `Finish with ${join([n(4) && `the toasted ${n(4)}`, n(3) && `a drizzle of the ${n(3)}`]) || "a few more blueberries"}.`.replace("a few more blueberries", `a few more of the ${n(1)}`) },
     ],
   },
+  {
+    key: "muesli-yoghurt", title: (n) => `muesli with yoghurt${n(2) ? " and berries" : ""}`, summary: "Crunchy muesli over thick Greek yoghurt with berries: two minutes, and plenty of protein.", minutes: 5, sweet: true,
+    slots: [{ any: ["muesli"], grams: 60, min: 40, max: 100 }, { any: ["greek-yogurt-0"], grams: 200, min: 120, max: 400 }, BERRIES(80), HONEY, opt(["apples", "bananas"], 60)],
+    steps: (n, f) => [
+      { text: `Spoon the ${n(1)} into a bowl.${n(4) ? ` ${f(4) === "apples" ? "Grate" : "Slice"} the ${n(4)}.` : ""}` },
+      { text: `Scatter over the ${n(0)}${join([n(2) && `the ${n(2)}`, n(4) && `the ${n(4)}`]) ? ` and top with ${join([n(2) && `the ${n(2)}`, n(4) && `the ${n(4)}`])}` : ""}.` },
+      { text: n(3) ? `Finish with a drizzle of the ${n(3)} and eat while the muesli is crunchy.` : "Eat straight away, while the muesli is crunchy." },
+    ],
+  },
+  {
+    key: "muesli-soaked", title: () => "overnight muesli with grated apple", summary: "Muesli left to soften overnight in milk and yoghurt, with fresh apple grated through it.", minutes: 5, sweet: true,
+    slots: [{ any: ["muesli"], grams: 60, min: 40, max: 100 }, MILK, YOG(120), req(["apples"], 90), HONEY],
+    steps: (n) => [
+      { text: `Grate the ${n(3)}, skin and all, and stir it with the ${n(0)}, ${join([n(1) ? `the ${n(1)}` : "150 ml water", n(2) && `the ${n(2)}`])}.` },
+      { text: "Cover and chill overnight, or for at least 2 hours." },
+      { text: `Stir well, loosen with a splash of water if needed${n(4) ? ` and drizzle with the ${n(4)}` : " and serve"}.` },
+    ],
+  },
+  {
+    key: "muesli-banana", title: (n) => `muesli with banana${n(1) ? " and milk" : ""}`, summary: "A bowl of muesli with cold milk, sliced banana and a spoonful of peanut butter for staying power.", minutes: 5, sweet: true,
+    slots: [{ any: ["muesli"], grams: 70, min: 40, max: 100 }, { any: ["milk-semi"], grams: 200, min: 0, max: 350 }, req(["bananas"], 100), YOG(80), opt(["peanut-butter"], 10, { min: 0, max: 25 })],
+    steps: (n) => [
+      { text: `Tip the ${n(0)} into a bowl and pour over ${n(1) ? `the ${n(1)}` : "a splash of water"}. Leave for 2 minutes if you like it softer.` },
+      { text: `Slice the ${n(2)} over the top.` },
+      { text: join([n(3) && `a spoonful of the ${n(3)}`, n(4) && `a little of the ${n(4)}`]) ? `Finish with ${join([n(3) && `a spoonful of the ${n(3)}`, n(4) && `a little of the ${n(4)}`])}.` : "Eat straight away." },
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------------------
 // Eggs (savoury)
 
 const EGGS: Slot = { any: ["eggs"], grams: 150, min: 100, max: 200, step: 50 };
-const BREAD: Slot = { any: ["wholemeal-bread"], grams: 80, min: 40, max: 120, step: 40 };
+const TOAST_BREAD = ["wholemeal-bread", "white-bread"];
+const BREAD: Slot = { any: TOAST_BREAD, grams: 80, min: 40, max: 120, step: 40 };
 const OIL = oil(5, 15);
 const toast = (n: string) => ({ text: `Toast the ${n}.`, minutes: 3 });
 
@@ -187,7 +215,7 @@ const omelette = (eggs: string, fat: string, salt: string, pepper: string, filli
 
 const EGG_DISHES: Dish[] = [
   {
-    key: "scrambled-spinach", title: (n) => `scrambled eggs${n(5) ? " with spinach" : ""} on toast`, summary: "Soft, creamy scrambled eggs with wilted spinach on wholemeal toast. The breakfast classic, done right.", minutes: 10, meal: ["breakfast", "lunch"],
+    key: "scrambled-spinach", title: (n) => `scrambled eggs${n(5) ? " with spinach" : ""} on toast`, summary: "Soft, creamy scrambled eggs with wilted spinach on toast. The breakfast classic, done right.", minutes: 10, meal: ["breakfast", "lunch"],
     slots: [EGGS, BREAD, OIL, SALT, PEPPER, opt(["spinach"], 50), opt(["butter"], 5, { min: 0, max: 10 })],
     steps: (n) => [
       n(5) ? { text: `Wilt the ${n(5)} in a non-stick pan for 1 minute, then tip out and squeeze dry.`, minutes: 1 } : false,
@@ -208,7 +236,7 @@ const EGG_DISHES: Dish[] = [
   },
   {
     key: "omelette-mushroom", title: (n) => `mushroom${n(6) ? " and spinach" : ""} omelette`, summary: "Golden mushrooms and wilted spinach folded into a fluffy omelette. Ten minutes, lots of protein.", minutes: 15, meal: ["breakfast", "lunch"],
-    slots: [EGGS, OIL, SALT, PEPPER, req(["mushrooms"], 80), opt(["cheddar", "feta"], 15, { min: 0, max: 30 }), opt(["spinach"], 40), opt(["wholemeal-bread"], 40)],
+    slots: [EGGS, OIL, SALT, PEPPER, req(["mushrooms"], 80), opt(["cheddar", "feta"], 15, { min: 0, max: 30 }), opt(["spinach"], 40), opt(TOAST_BREAD, 40)],
     steps: (n, f) => [
       { text: `Slice the ${n(4)} and fry ${inFat(n(1))} in a small non-stick pan over a high heat for 4 minutes, until golden${n(6) ? `, adding the ${n(6)} for the last minute to wilt` : ""}. ${cap(season(n(2), n(3)))} and tip out.`, minutes: 5 },
       omelette(n(0), n(1), n(2), n(3), join([`the ${n(4)}${n(6) ? ` and ${n(6)}` : ""}`, n(5) && `the ${f(5) === "feta" ? "crumbled" : "grated"} ${n(5)}`])),
@@ -217,7 +245,7 @@ const EGG_DISHES: Dish[] = [
   },
   {
     key: "omelette-cheese-tomato", title: () => "cheese and tomato omelette", summary: "A fluffy omelette with melting cheddar and sweet tomatoes: quick, filling and on the table in 10 minutes.", minutes: 10, meal: ["breakfast", "lunch"],
-    slots: [EGGS, OIL, SALT, PEPPER, { any: ["cheddar"], grams: 25, min: 10, max: 40 }, req(["tomatoes"], 80), opt(["spring-onions"], 10), opt(["wholemeal-bread"], 40)],
+    slots: [EGGS, OIL, SALT, PEPPER, { any: ["cheddar"], grams: 25, min: 10, max: 40 }, req(["tomatoes"], 80), opt(["spring-onions"], 10), opt(TOAST_BREAD, 40)],
     steps: (n) => [
       { text: `Halve the ${n(5)}${n(6) ? ` and slice the ${n(6)}` : ""}. Heat ${n(1) ? "the oil in " : ""}a small non-stick frying pan over a medium-high heat.`, minutes: 1 },
       omelette(n(0), n(1), n(2), n(3), the([`grated ${n(4)}`, n(5), n(6)])),
@@ -271,7 +299,7 @@ const EGG_DISHES: Dish[] = [
   },
   {
     key: "shakshuka", title: () => "shakshuka", summary: "Eggs gently poached in a smoky, spiced tomato and pepper sauce. Mop it up with toast.", minutes: 30, meal: ["breakfast", "lunch", "dinner"], cuisine: "Middle Eastern",
-    slots: [EGGS, oil(8, 15), SALT, PEPPER, req(["chopped-tomatoes"], 200), req(["spices"], 2), opt(["red-pepper"], 80), opt(["red-onion"], 60), opt(["garlic"], 5), opt(["feta"], 20, { min: 0, max: 40 }), opt(["wholemeal-bread"], 40), opt(["coriander"], 5)],
+    slots: [EGGS, oil(8, 15), SALT, PEPPER, req(["chopped-tomatoes"], 200), req(["spices"], 2), opt(["red-pepper"], 80), opt(["red-onion"], 60), opt(["garlic"], 5), opt(["feta"], 20, { min: 0, max: 40 }), opt(TOAST_BREAD, 40), opt(["coriander"], 5)],
     steps: (n) => [
       { text: `${n(6) || n(7) ? `Slice ${the([n(6), n(7)])} and soften ${inFat(n(1))} in a frying pan with a lid over a medium heat for 8 minutes. Stir in` : `Heat ${n(1) ? "the oil in " : ""}a frying pan with a lid and fry`} ${the([n(8) && `crushed ${n(8)}`, "spices (ground cumin, smoked paprika and a pinch of chilli)"])} for 1 minute.`, minutes: n(6) || n(7) ? 9 : 1 },
       { text: `Add the ${n(4)}, ${season(n(2), n(3))} and simmer for 8 minutes, until thick.`, minutes: 8 },
@@ -281,7 +309,7 @@ const EGG_DISHES: Dish[] = [
   },
   {
     key: "green-shakshuka", title: () => "green shakshuka", summary: "Spinach, courgette and garlic cooked down with eggs nestled in and finished with salty feta.", minutes: 25, meal: ["breakfast", "lunch", "dinner"], cuisine: "Middle Eastern",
-    slots: [EGGS, oil(8, 15), SALT, PEPPER, req(["spinach"], 100), opt(["courgette", "green-beans", "peas"], 100), opt(["garlic"], 5), opt(["spring-onions", "red-onion"], 30), req(["spices"], 1), opt(["feta"], 20, { min: 0, max: 40 }), opt(["lemon"], 10), opt(["wholemeal-bread"], 40)],
+    slots: [EGGS, oil(8, 15), SALT, PEPPER, req(["spinach"], 100), opt(["courgette", "green-beans", "peas"], 100), opt(["garlic"], 5), opt(["spring-onions", "red-onion"], 30), req(["spices"], 1), opt(["feta"], 20, { min: 0, max: 40 }), opt(["lemon"], 10), opt(TOAST_BREAD, 40)],
     steps: (n, f) => [
       { text: `${n(5) ? `${f(5) === "courgette" ? `Grate the ${n(5)}` : f(5) === "green-beans" ? `Chop the ${n(5)}` : `Defrost the ${n(5)}`}${n(7) ? ` and slice the ${n(7)}` : ""}. ` : n(7) ? `Slice the ${n(7)}. ` : ""}Fry ${the([n(5), n(7), n(6) && `crushed ${n(6)}`, "spices (ground cumin)"])} ${inFat(n(1))} in a frying pan with a lid for 5 minutes.`, minutes: 5 },
       { text: `Add the ${n(4)} a handful at a time and cook for 2 minutes, until wilted, then ${season(n(2), n(3))}.`, minutes: 2 },
@@ -310,7 +338,7 @@ const EGG_DISHES: Dish[] = [
     ],
   },
   {
-    key: "avocado-eggs", title: () => "smashed avocado and poached eggs on toast", summary: "Creamy lemony avocado on wholemeal toast with runny poached eggs and a pinch of chilli.", minutes: 15, meal: ["breakfast", "lunch"],
+    key: "avocado-eggs", title: () => "smashed avocado and poached eggs on toast", summary: "Creamy lemony avocado on toast with runny poached eggs and a pinch of chilli.", minutes: 15, meal: ["breakfast", "lunch"],
     slots: [{ any: ["eggs"], grams: 100, min: 50, max: 150, step: 50 }, BREAD, SALT, PEPPER, { any: ["avocado"], grams: 60, min: 40, max: 100 }, opt(["lemon", "lime"], 10), opt(["spices"], 0.5), opt(["tomatoes"], 50)],
     steps: (n) => [
       { text: `Mash the ${n(4)} with ${join([n(5) && `a squeeze of the ${n(5)}`, `a pinch of ${n(2) || "black pepper"}`])}.` },
@@ -366,7 +394,7 @@ const EGG_DISHES: Dish[] = [
     ],
   },
   {
-    key: "beans-on-toast", title: () => "smoky homemade beans on toast", summary: "Kidney beans in a smoky tomato sauce on wholemeal toast, with melting cheddar: better than the tin.", minutes: 20, meal: ["breakfast", "lunch"],
+    key: "beans-on-toast", title: () => "smoky homemade beans on toast", summary: "Kidney beans in a smoky tomato sauce on toast, with melting cheddar: better than the tin.", minutes: 20, meal: ["breakfast", "lunch"],
     slots: [{ any: ["kidney-beans"], grams: 120, min: 80, max: 220 }, BREAD, oil(5, 12), SALT, PEPPER, req(["chopped-tomatoes"], 120), req(["spices"], 1), opt(["red-onion"], 40), opt(["honey"], 5), opt(["cheddar"], 15, { min: 0, max: 30 }), opt(["eggs"], 50)],
     steps: (n) => [
       { text: `${n(7) ? `Soften the finely chopped ${n(7)} ${inFat(n(2))} for 5 minutes, then add` : "Put"} the drained ${n(0)}, ${n(5)}, the spices (smoked paprika)${n(8) ? ` and the ${n(8)}` : ""}${n(7) ? "" : ` and ${n(2) ? "the oil" : "a splash of water"} in a pan`}. Simmer for 8 minutes, until thick, and ${season(n(3), n(4))}.`, minutes: n(7) ? 13 : 8 },
@@ -383,6 +411,63 @@ const EGG_DISHES: Dish[] = [
       { text: `Fry the ${n(0)}${n(8) ? ` and ${n(8)}` : ""} ${inFat(n(2))} over a medium-high heat with the spices (turmeric and smoked paprika) for 6 minutes, until golden in places${n(7) || n(6) ? `, adding ${the([n(7) && `halved ${n(7)}`, n(6)])} for the last 2 minutes` : ""}. ${cap(season(n(3), n(4)))}${n(9) ? ` and a splash of the ${n(9)}` : ""}.`, minutes: 6 },
       toast(n(1)),
       { text: "Pile it onto the toast and serve." },
+    ],
+  },
+  {
+    key: "ham-cheese-omelette", title: () => "ham and cheese omelette", summary: "The café classic: strips of ham and melting cheddar folded into a soft omelette.", minutes: 10, meal: ["breakfast", "lunch", "dinner"],
+    slots: [EGGS, oil(5, 15), SALT, PEPPER, { any: ["ham"], grams: 50, min: 30, max: 100 }, { any: ["cheddar"], grams: 20, min: 10, max: 40 }, opt(["tomatoes", "mushrooms"], 60), opt(TOAST_BREAD, 40)],
+    steps: (n) => [
+      { text: `Cut the ${n(4)} into strips${n(6) ? ` and slice the ${n(6)}` : ""}. Fry ${the([n(4), n(6)])} ${inFat(n(1))} in a small non-stick pan over a medium-high heat for 2 minutes, then tip out.`, minutes: 2 },
+      omelette(n(0), n(1), n(2), n(3), the([n(4), `grated ${n(5)}`, n(6)])),
+      n(7) ? { text: `Serve with the ${n(7)}, toasted.`, minutes: 3 } : { text: "Slide onto a plate and serve straight away." },
+    ],
+  },
+  {
+    key: "ham-cheese-toastie", title: () => "ham and cheese toastie", summary: "Golden outside, molten inside: ham and mature cheddar pressed in a frying pan, no toastie maker needed.", minutes: 12, meal: ["breakfast", "lunch"],
+    slots: [{ any: ["white-bread", "wholemeal-bread"], grams: 80 }, { any: ["ham"], grams: 60, min: 30, max: 120 }, { any: ["cheddar"], grams: 30, min: 15, max: 50 }, { any: ["butter", "olive-oil"], grams: 5, min: 2, max: 12, step: 1 }, opt(["tomatoes"], 60), opt(["red-onion", "spring-onions"], 20), PEPPER],
+    steps: (n) => [
+      { text: `Spread the ${n(3)} on one side of each slice of the ${n(0)}. This is the outside.` },
+      { text: `Turn half the slices over and layer on the ${n(1)}, the grated ${n(2)}${join([n(4) && `the thinly sliced ${n(4)}`, n(5) && `the thinly sliced ${n(5)}`]) ? `, ${join([n(4) && `the thinly sliced ${n(4)}`, n(5) && `the thinly sliced ${n(5)}`])}` : ""}${n(6) ? ` and a twist of ${n(6)}` : ""}. Close the sandwich.` },
+      { text: "Fry in a dry non-stick pan over a medium-low heat for 3–4 minutes a side, pressing down with a spatula, until golden and the cheese has melted.", minutes: 8 },
+    ],
+  },
+  {
+    key: "ham-eggs-toast", title: () => "poached eggs and ham on toast", summary: "Runny poached eggs over ham on hot toast, with wilted spinach if you have it.", minutes: 12, meal: ["breakfast", "lunch"],
+    slots: [{ any: ["eggs"], grams: 100, min: 50, max: 150, step: 50 }, { any: TOAST_BREAD, grams: 80, min: 40, max: 120, step: 40 }, { any: ["ham"], grams: 60, min: 30, max: 120 }, SALT, PEPPER, opt(["spinach"], 60), opt(["butter"], 5, { min: 0, max: 10 })],
+    steps: (n) => [
+      n(5) ? { text: `Wilt the ${n(5)} in a non-stick pan for 1 minute, then squeeze dry.`, minutes: 1 } : false,
+      { text: `Bring a pan of water to a gentle simmer. Crack in the ${n(0)} one at a time and poach for 3 minutes, until the whites are set and the yolks runny. Lift out with a slotted spoon.`, minutes: 3 },
+      { text: `Toast the ${n(1)}${n(6) ? ` and spread with the ${n(6)}` : ""}.`, minutes: 3 },
+      { text: `Top the toast with the ${n(2)}${n(5) ? `, the ${n(5)}` : ""} and the eggs, and ${season(n(3), n(4))}.` },
+    ],
+  },
+  {
+    key: "baked-beans-toast", title: (n) => `${n(3) ? "cheesy " : ""}beans on toast${n(4) ? " with a fried egg" : ""}`, summary: "The student classic, made a proper meal with melting cheddar and a fried egg on top.", minutes: 10, meal: ["breakfast", "lunch", "dinner"],
+    slots: [{ any: ["baked-beans"], grams: 200, min: 120, max: 400 }, { any: TOAST_BREAD, grams: 80, min: 40, max: 120, step: 40 }, SALT, { any: ["cheddar"], grams: 25, min: 0, max: 50, optional: true }, opt(["eggs"], 50, { min: 50, max: 150, step: 50 }), { any: ["butter", "olive-oil"], grams: 5, min: 0, max: 12, step: 1 }, PEPPER],
+    steps: (n) => [
+      { text: `Warm the ${n(0)} in a small pan over a medium heat for 4 minutes, stirring, until bubbling.`, minutes: 4 },
+      n(4) ? { text: `Meanwhile, fry the ${n(4)} in a non-stick pan for 3 minutes, until the whites are set and the yolks still runny.`, minutes: 3 } : false,
+      { text: `Toast the ${n(1)}${n(5) ? ` and spread or brush with the ${n(5)}` : ""}.`, minutes: 3 },
+      { text: `Spoon the beans over the toast${n(3) ? ` and scatter with the grated ${n(3)}` : ""}. ${n(4) ? "Top with the eggs and " : ""}${n(4) ? season(n(2), n(6)) : cap(season(n(2), n(6)))}.` },
+    ],
+  },
+  {
+    key: "beans-jacket", title: (n) => `jacket potato with${n(2) ? " cheese and" : ""} beans`, summary: "A fluffy microwaved jacket piled with hot beans and cheddar: comfort food in a quarter of an hour.", minutes: 15, meal: ["lunch", "dinner"],
+    slots: [{ any: ["potatoes"], grams: 300, min: 150, max: 400 }, { any: ["baked-beans"], grams: 200, min: 120, max: 400 }, { any: ["cheddar"], grams: 25, min: 0, max: 50, optional: true }, { any: ["butter"], grams: 5, min: 0, max: 15, optional: true }, SALT, PEPPER, { any: ["tuna-water", "ham", "cottage-cheese"], grams: 80, min: 50, max: 120, optional: true }],
+    steps: (n) => [
+      { text: `Prick the ${n(0)} all over and microwave on high for 10 minutes, turning halfway, until soft in the middle.`, minutes: 10 },
+      { text: `Meanwhile, warm the ${n(1)} in a small pan for 4 minutes, stirring, until bubbling.`, minutes: 4 },
+      { text: `Split the potatoes, fluff up the middles${n(3) ? ` with the ${n(3)}` : ""} and ${season(n(4), n(5))}. Pile on the beans${join([n(6) && `the ${n(6)}`, n(2) && `the grated ${n(2)}`]) ? `, then ${join([n(6) && `the ${n(6)}`, n(2) && `the grated ${n(2)}`])}` : ""}.` },
+    ],
+  },
+  {
+    key: "beans-breakfast-plate", title: (n) => `eggs, beans${n(3) ? " and mushrooms" : ""} on toast`, summary: "A lighter fry-up: eggs, hot beans and golden mushrooms on toast, all in one go.", minutes: 15, meal: ["breakfast", "lunch"],
+    slots: [EGGS, { any: ["baked-beans"], grams: 150, min: 100, max: 300 }, { any: TOAST_BREAD, grams: 40, min: 40, max: 120, step: 40 }, opt(["mushrooms"], 80), oil(6, 15), SALT, PEPPER, opt(["ham"], 40), opt(["tomatoes"], 60)],
+    steps: (n) => [
+      { text: `Warm the ${n(1)} in a small pan over a low heat for 5 minutes, stirring now and then.`, minutes: 5 },
+      n(3) || n(8) ? { text: `Meanwhile, ${join([n(3) && `slice the ${n(3)}`, n(8) && `halve the ${n(8)}`])}, and fry ${inFat(n(4))} over a high heat for 5 minutes, until golden. Push to one side.`, minutes: 5 } : false,
+      { text: `Fry the ${n(0)} ${n(3) || n(8) ? "in the same pan" : inFat(n(4))} for 3 minutes, until the whites are set and the yolks still runny, and ${season(n(5), n(6))}.`, minutes: 3 },
+      { text: `Toast the ${n(2)} and serve with everything${n(7) ? `, and the ${n(7)}` : ""}.`, minutes: 3 },
     ],
   },
 ];

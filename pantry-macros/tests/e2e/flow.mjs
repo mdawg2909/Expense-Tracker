@@ -188,6 +188,35 @@ for (const [w, h] of sizes) {
   await ctx.close();
 }
 
+// Spices are named, and a cooked meal comes off the pantry.
+{
+  const ctx = await ctxFor(390, 844, "light");
+  const page = await ctx.newPage();
+  const livetext = readFileSync(new URL("../../fixtures/lidl-livetext.txt", import.meta.url), "utf8");
+  await page.goto(base + "/#scan");
+  await page.getByRole("button", { name: "Type a list" }).click();
+  await page.locator("textarea").fill(livetext); // names and prices on separate lines, as iPhone Live Text pastes them
+  await page.getByRole("button", { name: "Add to pantry" }).click();
+  await page.locator(".undo").waitFor();
+  const before = await state(page);
+  if (before.inventory.length !== 12 || before.check.length) failures.push(`Live Text paste gave ${before.inventory.length} items and ${before.check.length} to check, expected 12 and 0`);
+  await page.getByLabel("Search recipes").fill("keema");
+  await page.locator(".label__hit").first().click();
+  const sheet = page.getByRole("dialog");
+  const body = await sheet.innerText();
+  if (!/Garam masala/.test(body) || !/tsp/.test(body) || /Dried spices/.test(body.split("Where the numbers")[0])) failures.push("the recipe does not name its spices with spoon amounts");
+  await page.waitForTimeout(400);
+  await page.locator(".ingredients").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${out}/390-light-10-spices.png` });
+  await page.getByRole("button", { name: "Start cooking" }).click();
+  await page.getByRole("button", { name: "Done, update my pantry" }).click();
+  const g = (s, id) => s.inventory.filter((i) => i.foodId === id).reduce((a, i) => a + i.grams, 0);
+  if (!(g(await state(page), "beef-mince-10") < g(before, "beef-mince-10"))) failures.push("cooking did not take the mince off the pantry");
+  await page.getByRole("button", { name: "Undo" }).click();
+  if (g(await state(page), "beef-mince-10") !== g(before, "beef-mince-10")) failures.push("undo did not put the cooked food back");
+  await ctx.close();
+}
+
 // Failure path: a blurry photo and an unreachable reader keep photos and edits, and say how to fix it.
 {
   const make = async (blur) => {
@@ -268,13 +297,40 @@ for (const [w, h] of sizes) {
   await page.goto(base + "/#recipes");
   const all = page.getByRole("button", { name: "All recipes" });
   if ((await all.getAttribute("aria-pressed")) !== "true") failures.push("with an empty pantry, Recipes does not show all recipes");
-  const cards = await page.locator(".label").count();
-  if (cards < 100) failures.push(`browse shows ${cards} recipes, expected 100 or more`);
+  const total = Number((await page.getByRole("button", { name: /^Every cuisine/ }).innerText()).match(/\d+/)[0]);
+  if (total < 200) failures.push(`browse offers ${total} recipes, expected 200 or more`);
+  const tall = await page.evaluate(() => document.documentElement.scrollHeight / innerHeight);
+  if (tall > 20) failures.push(`the browse page is ${Math.round(tall)} screens long`);
+  const top = await page.locator(".label").first().boundingBox();
+  if (!top || top.y + 60 > 844 - 58) failures.push(`the first recipe is below the fold (y ${Math.round(top?.y ?? -1)})`);
+  await page.getByRole("button", { name: /^See all \d+ Indian/ }).click();
+  if ((await page.locator(".label").count()) < 20) failures.push("See all does not show the whole cuisine");
+  await page.getByRole("button", { name: /^Every cuisine/ }).click();
+  // search by dish and by ingredient, then by meal
+  await page.getByLabel("Search recipes").fill("keema");
+  const found = await page.locator(".label__title").allInnerTexts();
+  if (!found.length || !found.every((t) => /keema/i.test(t))) failures.push(`searching keema shows ${found.join(", ") || "nothing"}`);
+  await page.getByLabel("Search recipes").fill("zzz");
+  await page.getByRole("button", { name: "Clear the search" }).click();
+  await page.getByLabel("Meal or time").selectOption("breakfast");
+  if ((await page.locator(".label").count()) < 5) failures.push("the breakfast filter shows too few recipes");
+  await page.getByLabel("Meal or time").selectOption("any");
   for (const f of await layoutProblems(page)) failures.push(`browse: ${f}`);
   await page.locator(".label__hit").first().click();
   await page.getByRole("button", { name: /to the shopping list/ }).click();
   const shop = (await state(page)).shopping ?? [];
   if (shop.length < 2) failures.push(`adding a recipe's food put ${shop.length} items on the shopping list`);
+  // the shop: amounts shown, ticked food goes into the pantry, and Undo brings the list back
+  await page.goto(base + "/#shop");
+  if ((await page.locator(".row__qty").count()) < 1) failures.push("the shopping list shows no amounts");
+  await page.screenshot({ path: `${out}/390-light-9-shop.png` });
+  await page.locator(".row__hit--check").first().click();
+  await page.getByRole("button", { name: "Put in the pantry" }).click();
+  let now = await state(page);
+  if (now.inventory.length !== 1 || now.shopping.length !== shop.length - 1) failures.push("ticked food did not move to the pantry");
+  await page.getByRole("button", { name: "Undo" }).click();
+  now = await state(page);
+  if (now.inventory.length !== 0 || now.shopping.length !== shop.length) failures.push("undo did not bring the shopping list back");
   await ctx.close();
 }
 

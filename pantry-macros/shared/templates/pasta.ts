@@ -194,9 +194,9 @@ const CHICKEN_PASTA: Dish[] = [
 
 // Mince, fish and pulses
 
-const ragu = (key: string, mince: string, title: string, summary: string): Dish => ({
+const ragu = (key: string, mince: string[], title: string, summary: string): Dish => ({
   key, title: (n) => `${title} ${n(1) === "pasta" ? "with spaghetti" : `with ${n(1)}`}`, summary, minutes: 35,
-  protein: { any: [mince], grams: 150, min: 100, max: 230 },
+  protein: { any: mince, grams: 150, min: 100, max: 230 },
   slots: [req(["chopped-tomatoes"], 200), opt(["red-onion"], 60), opt(["carrots"], 60), opt(["mushrooms"], 60), opt(["stock-cube"], 5), opt(["spices"], 1), CHEESE(["parmesan", "cheddar"], 10, 25)],
   steps: (n, f, m) => [
     m(1) || m(2) || m(3)
@@ -210,8 +210,8 @@ const ragu = (key: string, mince: string, title: string, summary: string): Dish 
 });
 
 const OTHER_PASTA: Dish[] = [
-  ragu("bolognese-beef", "beef-mince-5", "Spaghetti bolognese", "The British weeknight classic: a slow-tasting ragù in 35 minutes, with carrots and mushrooms."),
-  ragu("bolognese-turkey", "turkey-mince", "Turkey bolognese", "Lean turkey mince in a rich tomato ragù with carrots and mushrooms."),
+  ragu("bolognese-beef", ["beef-mince-5", "beef-mince-10"], "Spaghetti bolognese", "The British weeknight classic: a slow-tasting ragù in 35 minutes, with carrots and mushrooms."),
+  ragu("bolognese-turkey", ["turkey-mince"], "Turkey bolognese", "Lean turkey mince in a rich tomato ragù with carrots and mushrooms."),
   {
     key: "turkey-meatballs", title: (n) => `turkey meatballs in tomato sauce with ${n(1) === "pasta" ? "spaghetti" : n(1)}`, summary: "Juicy turkey meatballs simmered in tomato sauce: a family favourite, high in protein.", minutes: 35, meal: ["dinner"],
     protein: { any: ["turkey-mince"], grams: 150, min: 100, max: 230 }, slots: [req(["chopped-tomatoes"], 200), opt(["red-onion"], 50), req(["spices"], 1), opt(["spinach"], 40), CHEESE()],

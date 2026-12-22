@@ -123,18 +123,42 @@ export function UndoBar() {
  * three macros. With `actual`, each row shows where the serving lands inside
  * the ±tolerance band around the target.
  */
-const ROWS: { key: keyof Macros; label: string }[] = [
-  { key: "protein", label: "Protein" },
-  { key: "carbs", label: "Carbohydrate" },
-  { key: "fat", label: "Fat" },
+const ROWS: { key: keyof Macros; label: string; short: string }[] = [
+  { key: "protein", label: "Protein", short: "Protein" },
+  { key: "carbs", label: "Carbohydrate", short: "Carbs" },
+  { key: "fat", label: "Fat", short: "Fat" },
 ];
 
 export function Readout(props: { target: Macros; actual?: Macros; tolerance: number; caption: string; onEdit?: () => void; footnote?: string; compact?: boolean }) {
   const { target, actual, tolerance } = props;
   const main = actual ?? target;
   const Tag = props.onEdit ? "button" : "div";
+  if (props.compact)
+    return (
+      <Tag class={`readout readout--strip${props.onEdit ? " readout--button" : ""}`} onClick={props.onEdit} type={props.onEdit ? "button" : undefined}>
+        <span class="readout__caption">
+          {props.caption}
+          {props.onEdit && <span class="readout__edit">Change</span>}
+        </span>
+        <span class="strip">
+          <span class="strip__energy">
+            <span class="readout__kcal num">{Math.round(main.kcal)}</span>
+            <span class="readout__unit">kcal</span>
+          </span>
+          {ROWS.map((r) => (
+            <span class="strip__cell" key={r.key}>
+              <span class="strip__label">{r.short}</span>
+              <span class="strip__grams num">
+                {Math.round(main[r.key])}
+                <span class="strip__g"> g</span>
+              </span>
+            </span>
+          ))}
+        </span>
+      </Tag>
+    );
   return (
-    <Tag class={`readout${props.onEdit ? " readout--button" : ""}${props.compact ? " readout--compact" : ""}`} onClick={props.onEdit} type={props.onEdit ? "button" : undefined}>
+    <Tag class={`readout${props.onEdit ? " readout--button" : ""}`} onClick={props.onEdit} type={props.onEdit ? "button" : undefined}>
       <span class="readout__caption">
         {props.caption}
         {props.onEdit && <span class="readout__edit">Change</span>}

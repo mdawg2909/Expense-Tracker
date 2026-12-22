@@ -1,6 +1,7 @@
 import { go } from "../nav";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { perMealTarget } from "../../shared/macros";
+import { findRecipes, WHENS, type When } from "../../shared/kitchen";
 import { cuisineLabel, cuisinesOf, rank, suggestRecipes } from "../../shared/recipes";
 import type { Recipe } from "../../shared/types";
 import { ApiFailure, moreRecipes } from "../api";
@@ -9,6 +10,9 @@ import { update, useStore } from "../store";
 import { Delta, Toggle } from "../ui";
 import { RecipeSheet } from "./RecipeSheet";
 import { TargetsSheet, TargetsReadout } from "./Targets";
+
+const PER_CUISINE = 4;
+const NEAR = 10;
 
 export function RecipesScreen() {
   const s = useStore();
@@ -29,22 +33,27 @@ export function RecipesScreen() {
   useEffect(() => void serverHasAi().then(setAi), []);
 
   const local = useMemo(
-    () => suggestRecipes({ inventory: s.inventory, staples: s.staples, target, tolerance: s.targets.tolerance, allowExtras: browsing || s.allowExtras, browse: browsing }),
-    [s.inventory, s.staples, s.targets, s.allowExtras, browsing],
+    () => suggestRecipes({ inventory: s.inventory, staples: s.staples, spices: s.spices, target, tolerance: s.targets.tolerance, allowExtras: browsing || s.allowExtras, browse: browsing }),
+    [s.inventory, s.staples, s.spices, s.targets, s.allowExtras, browsing],
   );
-  const recipes = useMemo(() => {
+  const pool = useMemo(() => {
     const titles = new Set(extra.map((r) => r.title.toLowerCase()));
     if (browsing) return local; // already ordered: fewest things to buy first
     return rank([...extra, ...local.filter((r) => !titles.has(r.title.toLowerCase()))]);
   }, [local, extra, browsing]);
+  const [query, setQuery] = useState("");
+  const [when, setWhen] = useState<When>("any");
+  const recipes = useMemo(() => findRecipes(pool, query, when), [pool, query, when]);
+  const [nearAll, setNearAll] = useState(false);
   const [cuisine, setCuisine] = useState<string | null>(null);
   const groups = useMemo(() => cuisinesOf(recipes), [recipes]);
   const pick = cuisine && groups.some((g) => g.cuisine === cuisine) ? cuisine : null;
   const inPick = (r: Recipe) => !pick || cuisineLabel(r.cuisine) === pick;
+  const filtered = query.trim() !== "" || when !== "any";
   const onTarget = recipes.filter((r) => r.fit.within && inPick(r));
   const near = recipes.filter((r) => !r.fit.within && inPick(r));
   const label = (r: Recipe) => <RecipeLabel key={r.id} recipe={r} tolerance={s.targets.tolerance} onOpen={() => setOpenId(r.id)} />;
-  const open = recipes.find((r) => r.id === openId) ?? s.saved.find((r) => r.id === openId) ?? null;
+  const open = pool.find((r) => r.id === openId) ?? s.saved.find((r) => r.id === openId) ?? null;
 
   async function askMore() {
     setAsking("loading");
@@ -66,7 +75,6 @@ export function RecipesScreen() {
 
       <TargetsReadout onEdit={() => setTargetsOpen(true)} />
 
-
       <div class="chips" role="group" aria-label="Which recipes">
         <button class="chip" aria-pressed={!browsing} disabled={s.inventory.length === 0} onClick={() => setView("pantry")}>
           From your pantry
@@ -74,6 +82,23 @@ export function RecipesScreen() {
         <button class="chip" aria-pressed={browsing} onClick={() => setView("all")}>
           All recipes
         </button>
+      </div>
+
+      <div class="find">
+        <label class="visually-hidden" for="find-q">
+          Search recipes
+        </label>
+        <input id="find-q" class="input" type="search" value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} placeholder="Search recipes" autoComplete="off" enterKeyHint="search" />
+        <label class="visually-hidden" for="find-when">
+          Meal or time
+        </label>
+        <select id="find-when" class="input find__when" value={when} onChange={(e) => setWhen((e.target as HTMLSelectElement).value as When)}>
+          {WHENS.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       {groups.length > 1 && (
@@ -89,18 +114,18 @@ export function RecipesScreen() {
         </div>
       )}
 
-      {browsing ? (
+      {recipes.length === 0 && filtered && (
+        <div class="empty">
+          <h2>No recipe matches</h2>
+          <p>{browsing ? "Try one ingredient, such as chicken, or another meal." : "Nothing in your pantry makes that. All recipes shows what you would need to buy."}</p>
+          <button class="btn btn--quiet" onClick={() => { setQuery(""); setWhen("any"); }}>
+            Clear the search
+          </button>
+        </div>
+      )}
+
+      {recipes.length === 0 && filtered ? null : browsing ? (
         <>
-          <p class="note">
-            {s.inventory.length === 0
-              ? "Your pantry is empty, so every recipe lists what to buy. Open one to add its food to the shopping list, or scan what you have."
-              : "Every recipe, fewest things to buy first. Open one to add what it needs to the shopping list."}
-          </p>
-          {s.inventory.length === 0 && (
-            <a class="btn btn--quiet" href="#scan" onClick={go("scan")}>
-              Scan food
-            </a>
-          )}
           {(pick ? groups.filter((g) => g.cuisine === pick) : groups).map((g) => (
             <section key={g.cuisine} class="cuisine" aria-label={g.cuisine}>
               <h2 class="list-head">
@@ -108,10 +133,24 @@ export function RecipesScreen() {
                 <span class="list-head__count num">{g.count}</span>
               </h2>
               <ul class="labels" role="list">
-                {recipes.filter((r) => cuisineLabel(r.cuisine) === g.cuisine).map(label)}
+                {recipes.filter((r) => cuisineLabel(r.cuisine) === g.cuisine).slice(0, pick || query ? undefined : PER_CUISINE).map(label)}
               </ul>
+              {!pick && !query && g.count > PER_CUISINE && (
+                <button class="btn btn--quiet btn--small" onClick={() => { setCuisine(g.cuisine); scrollTo(0, 0); }}>
+                  See all {g.count} {g.cuisine}
+                </button>
+              )}
             </section>
           ))}
+          {s.inventory.length === 0 && (
+            <div class="empty">
+              <h2>Got food in already?</h2>
+              <p>Scan a receipt and this list turns into what you can cook tonight.</p>
+              <a class="btn btn--quiet" href="#scan" onClick={go("scan")}>
+                Scan food
+              </a>
+            </div>
+          )}
           <p class="fineprint">Macros per serving are estimates from CoFID 2021 and USDA FoodData Central, by raw weight. Amounts are sized to your target; buy at least what each recipe lists.</p>
         </>
       ) : (
@@ -131,8 +170,13 @@ export function RecipesScreen() {
                 <span class="list-head__count num">{near.length}</span>
               </h2>
               <ul class="labels" role="list">
-                {near.map(label)}
+                {near.slice(0, nearAll ? undefined : NEAR).map(label)}
               </ul>
+              {!nearAll && near.length > NEAR && (
+                <button class="btn btn--quiet btn--small" onClick={() => setNearAll(true)}>
+                  Show {near.length - NEAR} more
+                </button>
+              )}
             </>
           )}
           <div class="panel">

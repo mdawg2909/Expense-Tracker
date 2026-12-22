@@ -29,6 +29,20 @@
     "name": "Avocado, Hass, flesh only"
    }
   },
+  "baked-beans": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 15.0,
+    "fat": 0.5,
+    "kcal": 81,
+    "protein": 5.0
+   },
+   "source": {
+    "code": "13-532",
+    "db": "CoFID 2021",
+    "name": "Baked beans, canned in tomato sauce"
+   }
+  },
   "bananas": {
    "carbBasis": "available",
    "per100g": {
@@ -62,6 +76,27 @@
     "code": "11-857",
     "db": "CoFID 2021",
     "name": "Rice, white, basmati, raw"
+   }
+  },
+  "beef-mince-10": {
+   "carbBasis": "by-difference",
+   "cookedSource": {
+    "by": "protein",
+    "code": "171794",
+    "db": "FDC SR Legacy",
+    "name": "Beef, ground, 90% lean meat / 10% fat, crumbles, cooked, pan-browned"
+   },
+   "cookedYield": 0.7,
+   "per100g": {
+    "carbs": 0.0,
+    "fat": 10.0,
+    "kcal": 176,
+    "protein": 20.0
+   },
+   "source": {
+    "code": "174030",
+    "db": "FDC SR Legacy",
+    "name": "Beef, ground, 90% lean meat / 10% fat, raw"
    }
   },
   "beef-mince-5": {
@@ -526,6 +561,20 @@
     "name": "Beans, green, raw"
    }
   },
+  "ham": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 1.0,
+    "fat": 3.3,
+    "kcal": 107,
+    "protein": 18.4
+   },
+   "source": {
+    "code": "19-496",
+    "db": "CoFID 2021",
+    "name": "Ham"
+   }
+  },
   "honey": {
    "carbBasis": "available",
    "per100g": {
@@ -657,6 +706,20 @@
     "code": "12-360",
     "db": "CoFID 2021",
     "name": "Cheese, Mozzarella, fresh"
+   }
+  },
+  "muesli": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 72.6,
+    "fat": 6.3,
+    "kcal": 366,
+    "protein": 9.2
+   },
+   "source": {
+    "code": "11-780",
+    "db": "CoFID 2021",
+    "name": "Muesli, Swiss style, unfortified"
    }
   },
   "mushrooms": {
@@ -1140,6 +1203,20 @@
     "code": "172850",
     "db": "FDC SR Legacy",
     "name": "Turkey, ground, 93% lean, 7% fat, raw"
+   }
+  },
+  "white-bread": {
+   "carbBasis": "available",
+   "per100g": {
+    "carbs": 46.1,
+    "fat": 1.6,
+    "kcal": 219,
+    "protein": 7.9
+   },
+   "source": {
+    "code": "11-980",
+    "db": "CoFID 2021",
+    "name": "Bread, white, sliced"
    }
   },
   "wholemeal-bread": {

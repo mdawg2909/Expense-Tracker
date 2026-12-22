@@ -75,5 +75,10 @@
   "pineapple": { "cofid": "14-211", "name": "Pineapple, canned in juice, whole contents" },
   "cashews": { "cofid": "14-811", "name": "Cashew nuts, kernel only, plain" },
   "pesto": { "cofid": "17-622", "name": "Pesto, green" },
-  "mango-chutney": { "cofid": "17-343", "name": "Chutney, mango, sweet" }
+  "mango-chutney": { "cofid": "17-343", "name": "Chutney, mango, sweet" },
+  "beef-mince-10": { "fdc": "174030", "name": "Beef, ground, 90% lean meat / 10% fat, raw", "cooked": { "fdc": "171794", "name": "Beef, ground, 90% lean meat / 10% fat, crumbles, cooked, pan-browned" }, "yieldBy": "protein" },
+  "baked-beans": { "cofid": "13-532", "name": "Baked beans, canned in tomato sauce" },
+  "white-bread": { "cofid": "11-980", "name": "Bread, white, sliced" },
+  "ham": { "cofid": "19-496", "name": "Ham" },
+  "muesli": { "cofid": "11-780", "name": "Muesli, Swiss style, unfortified" }
 }

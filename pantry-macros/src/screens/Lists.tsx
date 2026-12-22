@@ -1,8 +1,12 @@
 import { go } from "../nav";
 import { useState } from "preact/hooks";
 import { perMealTarget } from "../../shared/macros";
-import { uid, update, useStore } from "../store";
+import { addToPantry, applyUndo } from "../../shared/pantry";
+import { bought, buyAmount, listText, typedLine, type ShopItem } from "../../shared/shopping";
+import { haptic } from "../haptic";
+import { getState, update, useStore } from "../store";
 import { Icon } from "../ui";
+import { offerUndo } from "../undo";
 import { RecipeLabel } from "./Recipes";
 import { RecipeSheet } from "./RecipeSheet";
 
@@ -43,7 +47,7 @@ export function ShopScreen() {
   const done = s.shopping.filter((i) => i.done);
 
   async function share() {
-    const text = open.map((i) => `- ${i.name}`).join("\n");
+    const text = listText(s.shopping);
     try {
       if (navigator.share) {
         await navigator.share({ title: "Shopping list", text });
@@ -61,11 +65,25 @@ export function ShopScreen() {
     e.preventDefault();
     const name = draft.trim();
     if (!name) return;
-    update((st) => ({ shopping: [...st.shopping, { id: uid(), name, done: false }] }));
+    update((st) => ({ shopping: [...st.shopping, typedLine(name)] }));
     setDraft("");
   }
 
   const toggle = (id: string) => update((st) => ({ shopping: st.shopping.map((i) => (i.id === id ? { ...i, done: !i.done } : i)) }));
+
+  /** Home from the shop: ticked food goes in the pantry, ticked spices on the rack. */
+  function unpack() {
+    const before = getState();
+    const { items, spices } = bought(done);
+    const { inventory, undo } = addToPantry(before.inventory, items);
+    update((st) => ({ inventory, spices: [...new Set([...st.spices, ...spices])], shopping: st.shopping.filter((i) => !i.done) }));
+    const n = items.length + spices.length;
+    offerUndo(`Put ${n} ${n === 1 ? "item" : "items"} in the pantry`, () =>
+      update((st) => ({ inventory: applyUndo(st.inventory, undo), spices: before.spices, shopping: [...st.shopping, ...done] })),
+    );
+    haptic();
+  }
+  const known = done.some((i) => i.foodId);
 
   return (
     <section class="screen" aria-labelledby="shop-h">
@@ -98,8 +116,9 @@ export function ShopScreen() {
               <input type="checkbox" checked={false} onChange={() => toggle(i.id)} />
               <span class="row__main">
                 <span class="row__name">{i.name}</span>
-                {i.note && <span class="row__raw">{i.note}</span>}
+                {forWhat(i) && <span class="row__sub">{forWhat(i)}</span>}
               </span>
+              {buyAmount(i) && <span class="row__qty">{buyAmount(i)}</span>}
             </label>
           </li>
         ))}
@@ -124,8 +143,15 @@ export function ShopScreen() {
               </li>
             ))}
           </ul>
+          {known && (
+            <button class="btn btn--primary btn--wide" onClick={unpack}>
+              Put in the pantry
+            </button>
+          )}
         </>
       )}
     </section>
   );
 }
+
+const forWhat = (i: ShopItem) => (i.recipes?.length ? `For ${i.recipes.join(" and ")}` : i.note);

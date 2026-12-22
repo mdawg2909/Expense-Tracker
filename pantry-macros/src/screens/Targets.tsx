@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "preact/hooks";
 import { consistency, perMealTarget, PRESET_ORDER, PRESETS, type TargetSettings } from "../../shared/macros";
 import type { Macros } from "../../shared/foods";
 import { update, useStore } from "../store";
@@ -14,9 +15,8 @@ export function TargetsReadout(props: { onEdit: () => void }) {
         target={target}
         compact
         tolerance={t.tolerance}
-        caption={`${name}, per meal`}
+        caption={`${name}, per meal, ±${t.tolerance}%`}
         onEdit={props.onEdit}
-        footnote={t.mode === "day" ? `${Math.round(t.values.kcal)} kcal a day, ${t.meals} meals, ±${t.tolerance}%` : `Set per meal, ±${t.tolerance}%`}
       />
       <PresetChips />
     </>
@@ -25,8 +25,15 @@ export function TargetsReadout(props: { onEdit: () => void }) {
 
 function PresetChips() {
   const s = useStore();
+  // the chosen preset is always in view, not cut off at the edge
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current;
+    const on = el?.querySelector<HTMLElement>("[aria-checked=true]");
+    if (el && on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, [s.targets.preset]);
   return (
-    <div class="chips" role="radiogroup" aria-label="Macro preset">
+    <div class="chips" role="radiogroup" aria-label="Macro preset" ref={row}>
       {PRESET_ORDER.map((id) => (
         <button key={id} class="chip" role="radio" aria-checked={s.targets.preset === id} onClick={() => applyPreset(id)}>
           {PRESETS[id].label}

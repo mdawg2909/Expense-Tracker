@@ -200,7 +200,7 @@ function salad(pr: Profile, extra: Slot, extraStep: (n: string, f: string) => st
 export const SALADS: Template[] = [
   ...salad(
     { ...profiles("caesar")[0] },
-    { any: ["wholemeal-bread"], grams: 40, min: 40, max: 80, step: 40, optional: true },
+    { any: ["wholemeal-bread", "white-bread"], grams: 40, min: 40, max: 80, step: 40, optional: true },
     (n) => (n ? `Cut the ${n} into cubes and toast in a dry frying pan for 3–4 minutes, until crisp, for croutons.` : ""),
   ),
   ...salad({ ...profiles("souvlaki")[0], dish: () => "Greek chicken" }, { any: ["feta"], grams: 30, min: 0, max: 50, optional: true }, (n) => (n ? `Crumble the ${n}.` : ""), "greek"),

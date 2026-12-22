@@ -55,11 +55,11 @@ export const slotFor = (slot: Slot, foodId: string): Amount => {
 
 /** Kitchen names for titles and steps: "beef mince", not "Lean beef mince 5%". */
 const KITCHEN: Record<string, string> = {
-  "chicken-breast": "chicken", "chicken-thigh": "chicken thighs", "beef-mince-5": "beef mince", "turkey-mince": "turkey mince", salmon: "salmon", cod: "cod",
+  "chicken-breast": "chicken", "chicken-thigh": "chicken thighs", "beef-mince-5": "beef mince", "beef-mince-10": "beef mince", "turkey-mince": "turkey mince", salmon: "salmon", cod: "cod",
   "tuna-water": "tuna", eggs: "eggs", tofu: "tofu", prawns: "prawns", chickpeas: "chickpeas", "kidney-beans": "kidney beans", lentils: "red lentils",
   "greek-yogurt-0": "Greek yoghurt", "milk-semi": "milk", cheddar: "cheddar", "cottage-cheese": "cottage cheese", feta: "feta",
   "basmati-rice": "rice", oats: "oats", "wholewheat-pasta": "wholewheat pasta", pasta: "pasta", "sweet-potato": "sweet potato", potatoes: "potatoes",
-  "wholemeal-bread": "wholemeal bread", "tortilla-wraps": "wraps", couscous: "couscous", quinoa: "quinoa",
+  "wholemeal-bread": "wholemeal bread", "white-bread": "bread", ham: "ham", muesli: "muesli", "baked-beans": "baked beans", "tortilla-wraps": "wraps", couscous: "couscous", quinoa: "quinoa",
   broccoli: "broccoli", spinach: "spinach", "red-onion": "onion", "chopped-tomatoes": "chopped tomatoes", peas: "peas", "red-pepper": "red pepper",
   carrots: "carrots", mushrooms: "mushrooms", tomatoes: "tomatoes", courgette: "courgette", garlic: "garlic",
   bananas: "banana", apples: "apple", blueberries: "blueberries", avocado: "avocado", lemon: "lemon",
@@ -104,7 +104,7 @@ export const onion = (grams = 60): Slot => ({ any: ["red-onion"], grams, optiona
 export const spices = (grams = 3, optional = false): Slot => ({ any: ["spices"], grams, optional });
 
 export const POULTRY = ["chicken-breast", "chicken-thigh"];
-export const MINCE = ["beef-mince-5", "turkey-mince"];
+export const MINCE = ["beef-mince-5", "beef-mince-10", "turkey-mince"];
 export const GRAIN = ["basmati-rice", "quinoa", "couscous"];
 export const PASTA = ["pasta", "wholewheat-pasta"];
 /** Raw grams per serving for meat and fish. */
@@ -138,7 +138,7 @@ export function cookStarch(id: string, name: string, salt = "salt", stock = ""):
       return { text: `Put the ${name} in a bowl, cover with just-boiled water and leave for 6 minutes, until soft, then drain and rinse under the cold tap.`, minutes: 6 };
     case "tortilla-wraps":
       return { text: `Warm the ${name} one at a time in a dry frying pan for 30 seconds a side, then wrap them in a clean tea towel.`, minutes: 2 };
-    case "wholemeal-bread":
+    case "wholemeal-bread": case "white-bread":
       return { text: `Toast the ${name}.`, minutes: 3 };
     case "cauliflower":
       return { text: `Grate the ${name} on the coarse side of a box grater and stir-fry in a dry non-stick pan for 4–5 minutes, until just tender${salt ? `, with a pinch of ${salt}` : ""}.`, minutes: 5 };
@@ -296,7 +296,7 @@ export function steamGreens(id: string, name: string): RecipeStep {
 /** The protein word a title uses: "chicken", not "chicken thighs". */
 const NOUN: Record<string, string> = {
   "chicken-breast": "chicken", "chicken-thigh": "chicken", tofu: "tofu", prawns: "prawn", salmon: "salmon", cod: "cod", "tuna-water": "tuna",
-  "turkey-mince": "turkey", "beef-mince-5": "beef", eggs: "egg", chickpeas: "chickpea", "kidney-beans": "bean", lentils: "lentil",
+  "turkey-mince": "turkey", "beef-mince-5": "beef", "beef-mince-10": "beef", eggs: "egg", chickpeas: "chickpea", "kidney-beans": "bean", lentils: "lentil",
 };
 export const noun = (id: string) => NOUN[id] ?? kitchenName(id);
 /** "rice", "quinoa", "couscous" for a bowl title. */
@@ -325,7 +325,7 @@ export function warmBread(id: string, name: string): RecipeStep {
       return { text: `Warm the ${name} in a toaster or a dry frying pan for 1–2 minutes, then split it open.`, minutes: 2 };
     case "naan":
       return { text: `Warm the ${name} in a dry frying pan for 1 minute a side.`, minutes: 2 };
-    case "wholemeal-bread":
+    case "wholemeal-bread": case "white-bread":
       return { text: `Toast the ${name}.`, minutes: 3 };
     default:
       throw new Error(`warmBread: ${id}`);
@@ -356,7 +356,7 @@ export function cookMain(id: string, name: string, fat: string, rub: string, sal
   switch (id) {
     case "chicken-breast": case "chicken-thigh": case "prawns": case "tofu": case "salmon":
       return pieces(id, name, fat, coat(rub, salt, pepper));
-    case "beef-mince-5": case "turkey-mince":
+    case "beef-mince-5": case "beef-mince-10": case "turkey-mince":
       return { text: `Fry the ${name} ${inFat(fat)} over a high heat for 6–8 minutes, breaking it up with a spoon, until browned with no pink left. Stir in ${rub || "a splash of water"} for 1 minute and ${season(salt, pepper)}.`, minutes: 9 };
     case "cod":
       return panFry(id, name, fat, rub ? `${coat(rub, salt, pepper).replace(/^toss with/, "rub with")}` : season(salt, pepper));

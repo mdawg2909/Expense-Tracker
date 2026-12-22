@@ -34,7 +34,7 @@ describe("photo clean-up before reading", () => {
   it("enhance turns RGBA into one grey channel the same size", () => {
     const w = 8, h = 6;
     const rgba = new Uint8ClampedArray(w * h * 4).map((_, i) => (i % 4 === 3 ? 255 : (i * 37) % 256));
-    const out = enhance(rgba, w, h);
+    const out = enhance(rgba, w, h, 100);
     expect(out.length).toBe(w * h);
   });
 });
