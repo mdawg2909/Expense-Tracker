@@ -1,7 +1,7 @@
 /** A recipe as the person cooking reads it, and finding one in the list. */
 import { householdAmount } from "./measure";
-import { spoons } from "./spices";
-import type { Recipe } from "./types";
+import { spiceIn, spoons } from "./spices";
+import type { InventoryItem, Recipe } from "./types";
 
 export interface IngredientRow {
   name: string;
@@ -47,4 +47,32 @@ export function findRecipes(recipes: Recipe[], query: string, when: When): Recip
     const text = ` ${textOf(r).replace(/[^a-z0-9%]+/g, " ")}`;
     return words.every((w) => text.includes(` ${w}`));
   });
+}
+
+/** Grams of a food in the pantry; no weight known counts as plenty. */
+export const heldOf = (inventory: InventoryItem[], foodId: string | null) => {
+  const held = foodId ? inventory.filter((i) => i.foodId === foodId) : [];
+  return held.some((i) => i.grams == null) ? Infinity : held.reduce((a, i) => a + (i.grams ?? 0), 0);
+};
+
+/** Food you have, but not enough of for this many servings. Things to buy anyway are not repeated here. */
+export function shortfall(r: Recipe, servings: number, inventory: InventoryItem[]): { foodId: string; name: string; grams: number }[] {
+  return r.ingredients
+    .filter((i) => i.foodId && !i.extra && !i.staple)
+    .map((i) => ({ foodId: i.foodId!, name: i.name, grams: Math.round(i.grams * servings - heldOf(inventory, i.foodId)) }))
+    .filter((s) => s.grams >= 5);
+}
+
+/** A recipe kept from earlier, with "Buy" and "Staple" as they stand today. */
+export function refreshed(r: Recipe, inventory: InventoryItem[], staples: string[], rack: string[]): Recipe {
+  if (r.origin === "mine") return r;
+  const ingredients = r.ingredients.map((i) => {
+    if (!i.foodId || i.foodId === "spices") return i;
+    const fromInventory = heldOf(inventory, i.foodId) >= i.grams / 2 && inventory.some((x) => x.foodId === i.foodId);
+    const staple = !fromInventory && staples.includes(i.foodId);
+    return { ...i, fromInventory, staple, extra: !fromInventory && !staple };
+  });
+  const jars = new Set([...rack, ...inventory.filter((i) => i.foodId === "spices").map((i) => spiceIn(i.name)?.id)]);
+  const spices = r.spices?.map(({ buy: _was, ...s }) => (jars.has(s.id) ? s : { ...s, buy: true }));
+  return { ...r, ingredients, ...(spices ? { spices } : {}), extras: [...ingredients.filter((i) => i.extra).map((i) => i.name), ...(spices ?? []).filter((s) => "buy" in s).map((s) => s.name)] };
 }

@@ -4,6 +4,7 @@ import { fitAgainst } from "./macros";
 import type { InventoryItem, Recipe, RecipeIngredient, RecipeStep } from "./types";
 import { cap, kitchenName, slotFor, type Template } from "./templates/kit";
 import { TEMPLATES } from "./templates";
+import { honest } from "./mentions";
 import { nameSpices, spiceIn } from "./spices";
 
 export { kitchenName, slotFor, type Slot, type Template, type Meal, type Cuisine } from "./templates/kit";
@@ -22,12 +23,17 @@ export interface EngineInput {
   spices?: string[];
   /** Every recipe, buying whatever is missing: for choosing what to shop for. */
   browse?: boolean;
+  /** Food ids never to use. */
+  avoid?: Set<string>;
+  /** People to feed: the pantry has to stretch to this many plates. Default 1. */
+  servings?: number;
 }
 
 type Resolved = { foodId: string; name: string; per100g: Macros; source: string; fromInventory: boolean; staple: boolean; extra: boolean; available: number | null };
 
 function resolver(input: EngineInput) {
   const inv = new Map<string, InventoryItem>();
+  const plates = Math.max(1, input.servings ?? 1);
   for (const it of input.inventory) {
     if (!it.foodId) continue;
     const was = inv.get(it.foodId);
@@ -36,10 +42,11 @@ function resolver(input: EngineInput) {
   }
   /** The first food on hand, in enough quantity for what the slot needs of it. */
   return (ids: string[], allowBuy: boolean, need: (id: string) => number = () => 0): Resolved | null => {
+    ids = input.avoid ? ids.filter((id) => !input.avoid!.has(id)) : ids;
     for (const id of ids) {
       const it = inv.get(id);
       const food = FOOD_BY_ID[id];
-      if (it && food && (it.grams == null || it.grams >= need(id))) return { foodId: id, name: food.name, per100g: it.per100g ?? food.per100g, source: it.nutritionSource ?? sourceLabel(food), fromInventory: true, staple: false, extra: false, available: it.grams };
+      if (it && food && (it.grams == null || it.grams / plates >= need(id))) return { foodId: id, name: food.name, per100g: it.per100g ?? food.per100g, source: it.nutritionSource ?? sourceLabel(food), fromInventory: true, staple: false, extra: false, available: it.grams == null ? null : it.grams / plates };
       if ((input.staples.includes(id) || (id === "spices" && input.spices)) && food) return { foodId: id, name: food.name, per100g: food.per100g, source: sourceLabel(food), fromInventory: false, staple: true, extra: false, available: null };
     }
     if (!allowBuy) return null;
@@ -129,6 +136,8 @@ function build(t: Template, picks: (Resolved | null)[], input: EngineInput): Rec
   const kept = (i: number) => (on(i) ? shortName(picks[i]) : "");
   const food = (i: number) => (on(i) ? picks[i]!.foodId : "");
   recipe.title = cap(t.title(kept, food));
+  recipe.summary = honest(t.summary, new Set(recipe.ingredients.map((i) => i.foodId ?? "")));
+  if (!recipe.summary) recipe.summary = `Ready in ${t.minutes} minutes.`;
   recipe.steps = t.steps(kept, food).filter((x): x is RecipeStep => !!x);
   const named = nameSpices(recipe, rackOf(input));
   // an optional spice you do not have: cook it without

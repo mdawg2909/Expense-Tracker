@@ -16,6 +16,8 @@ export interface InventoryItem {
   source: "receipt" | "photo" | "typed" | "manual";
   per100g?: Macros; // when nutrition came from a live lookup
   nutritionSource?: string;
+  addedAt?: number; // when it came home, to know what to use first
+  frozen?: boolean;
 }
 
 export interface Target extends Macros {}

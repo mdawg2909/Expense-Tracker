@@ -1,3 +1,4 @@
+import { daysLeft } from "./fresh";
 import type { InventoryItem, Recipe } from "./types";
 
 /**
@@ -22,17 +23,19 @@ export interface UndoRecord {
 const sum = (a: number | null, b: number | null) => (a != null && b != null ? a + b : a ?? b);
 
 /** Add items, merging into food you already have (same food, same unit). */
-export function addToPantry(inventory: InventoryItem[], items: InventoryItem[]): { inventory: InventoryItem[]; undo: UndoRecord } {
+export function addToPantry(inventory: InventoryItem[], items: InventoryItem[], now = Date.now()): { inventory: InventoryItem[]; undo: UndoRecord } {
   const out = inventory.map((i) => ({ ...i }));
   const steps: UndoRecord["steps"] = [];
   for (const it of items) {
-    const same = it.foodId ? out.find((o) => o.foodId === it.foodId && o.unit === it.unit && (it.foodId !== "spices" || o.name === it.name)) : undefined;
+    const same = it.foodId ? out.find((o) => o.foodId === it.foodId && o.unit === it.unit && !o.frozen === !it.frozen && (it.foodId !== "spices" || o.name === it.name)) : undefined;
     if (same) {
+      // topped up: the older pack still goes first, unless it must be long gone
+      if ((daysLeft(same, now) ?? 0) < 0) same.addedAt = now;
       same.quantity = sum(same.quantity, it.quantity);
       same.grams = sum(same.grams, it.grams);
       steps.push({ id: same.id, wasNew: false, quantity: it.quantity, grams: it.grams });
     } else {
-      out.push({ ...it });
+      out.push({ ...it, addedAt: it.addedAt ?? now });
       steps.push({ id: it.id, wasNew: true, quantity: it.quantity, grams: it.grams });
     }
   }

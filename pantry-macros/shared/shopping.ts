@@ -38,6 +38,18 @@ export function addLines(list: ShopItem[], lines: ShopLine[]): ShopItem[] {
   return out;
 }
 
+/** Take a plan's lines off again: its share of each amount goes, and lines only it needed. */
+export function removeLines(list: ShopItem[], lines: ShopLine[]): ShopItem[] {
+  const out = list.map((i) => ({ ...i }));
+  for (const l of lines) {
+    const it = out.find((i) => !i.done && i.foodId === (l.foodId ?? undefined) && i.spice === l.spice && i.recipes?.includes(l.recipe));
+    if (!it) continue;
+    it.grams = Math.max(0, (it.grams ?? 0) - l.grams);
+    it.recipes = it.recipes!.filter((r) => r !== l.recipe);
+  }
+  return out.filter((i) => i.done || !i.recipes || i.recipes.length > 0);
+}
+
 const units = (grams: number, each: number) => Math.max(1, Math.ceil(grams / each - 0.15));
 
 /** Sold by the loaf, counted by the slice in the pantry. */
