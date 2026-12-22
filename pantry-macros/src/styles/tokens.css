@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --color-error: oklch(52% 0.19 27); --color-success: oklch(50% 0.12 150);
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: oklch(97.6% 0.011 88); --color-paper-2: oklch(96.5% 0.02 160); --color-paper-3: oklch(93% 0.036 160);
+  --color-ink: oklch(21% 0.025 170); --color-ink-2: oklch(31% 0.02 170); --color-muted: oklch(49% 0.024 165);
+  --color-rule: oklch(86.5% 0.022 140);
+  --color-accent: oklch(50% 0.13 160); --color-accent-deep: oklch(42% 0.11 162); --color-accent-soft: oklch(88% 0.08 160); --color-accent-ink: oklch(99% 0.006 160);
+  --plate-protein: oklch(50% 0.13 160); --plate-carbs: oklch(66% 0.14 72); --plate-fat: oklch(43% 0.1 275);
+  --color-focus: oklch(45% 0.14 160);
+  --p-mon: oklch(85% 0.052 22); --p-tue: oklch(87.5% 0.058 64); --p-wed: oklch(91.5% 0.064 98); --p-thu: oklch(86.5% 0.075 160);
+  --p-fri: oklch(87% 0.048 210); --p-sat: oklch(84% 0.045 270); --p-sun: oklch(84% 0.048 322);
+  --light: oklch(99.4% 0.016 84); --glint: oklch(100% 0 0);
+  --font-display: "Schibsted Grotesk", ui-sans-serif, sans-serif; --font-body: "Instrument Sans", ui-sans-serif, sans-serif;
+  --font-outlier: "DM Mono", ui-monospace, monospace;
+  --radius-card: 14px; --radius-input: 10px; --radius-pill: 999px; --rule-hair: 1px;
+  --shadow-card: 0 1px 2px oklch(30% 0.03 165 / 0.08), 0 24px 48px -24px oklch(40% 0.08 165 / 0.35);
+  --shadow-lift: 0 1px 1px oklch(30% 0.03 165 / 0.10), 8px 18px 28px -14px oklch(36% 0.06 165 / 0.32), 18px 40px 60px -30px oklch(40% 0.08 165 / 0.30);
+  --tracking-display: -0.03em; --display-weight: 700;
+  /* each food's own colour, for the ingredient strip */
+  --food-chicken-breast: oklch(82% 0.06 65); --food-chicken-thigh: oklch(74% 0.08 55); --food-beef-mince-5: oklch(44% 0.09 30); --food-beef-mince-10: oklch(46% 0.1 32); --food-ham: oklch(78% 0.08 15); --food-turkey-mince: oklch(72% 0.06 45);
+  --food-salmon: oklch(74% 0.13 42); --food-cod: oklch(91% 0.015 85); --food-tuna-water: oklch(68% 0.05 40); --food-eggs: oklch(87% 0.13 92); --food-tofu: oklch(92% 0.025 95); --food-prawns: oklch(78% 0.11 38);
+  --food-chickpeas: oklch(80% 0.08 80); --food-kidney-beans: oklch(40% 0.11 20); --food-lentils: oklch(66% 0.15 48); --food-greek-yogurt-0: oklch(96% 0.008 95); --food-milk-semi: oklch(97% 0.01 95); --food-cheddar: oklch(81% 0.14 80);
+  --food-cottage-cheese: oklch(95% 0.015 95); --food-feta: oklch(94% 0.015 100); --food-basmati-rice: oklch(93% 0.02 95); --food-white-bread: oklch(85% 0.05 78); --food-muesli: oklch(66% 0.07 68); --food-baked-beans: oklch(62% 0.15 45);
+  --food-oats: oklch(80% 0.045 78); --food-wholewheat-pasta: oklch(60% 0.07 62); --food-pasta: oklch(88% 0.08 90); --food-sweet-potato: oklch(68% 0.16 52); --food-potatoes: oklch(85% 0.075 92); --food-wholemeal-bread: oklch(55% 0.07 58);
+  --food-tortilla-wraps: oklch(87% 0.05 85); --food-couscous: oklch(86% 0.075 88); --food-quinoa: oklch(76% 0.05 75); --food-broccoli: oklch(52% 0.13 145); --food-spinach: oklch(40% 0.1 150); --food-red-onion: oklch(52% 0.13 350);
+  --food-chopped-tomatoes: oklch(57% 0.19 30); --food-peas: oklch(68% 0.18 138); --food-red-pepper: oklch(56% 0.21 28); --food-carrots: oklch(70% 0.17 55); --food-mushrooms: oklch(64% 0.035 65); --food-tomatoes: oklch(60% 0.21 28);
+  --food-courgette: oklch(60% 0.12 135); --food-garlic: oklch(92% 0.025 95); --food-bananas: oklch(89% 0.14 98); --food-apples: oklch(62% 0.17 25); --food-blueberries: oklch(41% 0.09 275); --food-avocado: oklch(70% 0.13 125);
+  --food-lemon: oklch(89% 0.17 102); --food-egg-noodles: oklch(85% 0.11 88); --food-rice-noodles: oklch(94% 0.012 95); --food-pitta: oklch(84% 0.05 80); --food-naan: oklch(82% 0.06 75); --food-mozzarella: oklch(96% 0.012 95);
+  --food-parmesan: oklch(87% 0.08 88); --food-cream-cheese-light: oklch(96% 0.012 95); --food-coconut-milk-light: oklch(95% 0.012 95); --food-cashews: oklch(82% 0.06 80); --food-pesto: oklch(50% 0.11 130); --food-sweetcorn: oklch(88% 0.16 95);
+  --food-green-beans: oklch(56% 0.14 140); --food-cauliflower: oklch(93% 0.025 98); --food-butternut-squash: oklch(74% 0.16 65); --food-lettuce: oklch(76% 0.15 130); --food-cucumber: oklch(74% 0.12 140); --food-spring-onions: oklch(70% 0.14 138);
+  --food-ginger: oklch(83% 0.07 88); --food-coriander: oklch(48% 0.12 142); --food-lime: oklch(74% 0.18 128); --food-pineapple: oklch(89% 0.15 100); --food-curry-paste: oklch(55% 0.15 42); --food-mango-chutney: oklch(70% 0.16 62);
+  --food-olive-oil: oklch(72% 0.13 105); --food-butter: oklch(91% 0.1 98); --food-peanut-butter: oklch(64% 0.1 65); --food-honey: oklch(74% 0.15 75); --food-soy-sauce: oklch(28% 0.05 40); --food-salt: oklch(97% 0.003 90);
+  --food-black-pepper: oklch(30% 0.01 60); --food-spices: oklch(52% 0.12 50); --food-stock-cube: oklch(60% 0.1 70); --food-other: oklch(70% 0.03 160);
+}
