@@ -45,7 +45,7 @@ describe("reading an ingredient line", () => {
     expect(readIngredient("pinch of chilli flakes")).toMatchObject({ spice: "chilli-flakes", tsp: 0.1 });
   });
   it("says what it could not count, and never guesses", () => {
-    expect(readIngredient("20g gochujang")).toMatchObject({ foodId: null, name: "Gochujang", problem: "unknown" });
+    expect(readIngredient("20g gochujang")).toMatchObject({ foodId: null, name: "Gochujang", grams: 20, problem: "unknown" });
     expect(readIngredient("200g pasta sauce")).toMatchObject({ foodId: null, problem: "unknown" });
     expect(readIngredient("chicken breast")).toMatchObject({ foodId: "chicken-breast", grams: null, problem: "amount" });
     expect(readIngredient("   ")).toBeNull();
@@ -62,6 +62,7 @@ describe("your own recipe", () => {
     expect(r.perServing.protein).toBeCloseTo(sum, 5);
     expect(r.spices).toMatchObject([{ id: "cumin", tsp: 1 }]);
     expect(r.uncounted).toEqual(["Gochujang"]);
+    expect(r.ingredients.find((i) => i.name === "Gochujang")!.grams).toBe(10); // still weighed, just not counted
   });
   it("splits the method into steps with timers and drops typed numbers", () => {
     expect(toRecipe(mine, ctx()).steps).toEqual([{ text: "Fry the chicken for 8 minutes.", minutes: 8 }, { text: "Simmer the rice for 10 to 12 mins.", minutes: 10 }, { text: "Serve." }]);

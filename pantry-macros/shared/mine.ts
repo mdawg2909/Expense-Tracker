@@ -75,7 +75,11 @@ export function readIngredient(line: string): ReadLine | null {
     const tsp = pinch || amount == null ? 0.1 : spoon ? amount * spoon : unit ? amount / spice.gramsPerTsp : amount;
     return { name: spice.name, foodId: "spices", grams: tsp * spice.gramsPerTsp, spice: spice.id, tsp };
   }
-  if (!food) return { name: cap(s), foodId: null, grams: null, problem: "unknown" };
+
+  if (!food) {
+    const per = /^kg|^l/.test(unit) ? 1000 : /^[gm]/.test(unit) ? 1 : spoon * 5;
+    return { name: cap(s), foodId: null, grams: amount != null && per ? amount * per : null, problem: "unknown" };
+  }
 
   let grams: number | null = null;
   if (amount != null) {

@@ -1,3 +1,4 @@
+import { toRecipe } from "../shared/mine";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_STAPLES } from "../shared/foods";
 import { findRecipes, ingredientRows } from "../shared/kitchen";
@@ -53,5 +54,12 @@ describe("finding a recipe", () => {
     expect(q.length).toBeGreaterThan(20);
     expect(q.every((r) => r.minutes <= 20)).toBe(true);
     expect(findRecipes(all, "", "any")).toHaveLength(all.length);
+  });
+});
+
+describe("your own recipe on the page", () => {
+  it("says some, not a weight, for a line with no amount", () => {
+    const r = toRecipe({ id: "m", title: "T", serves: 1, minutes: 10, meal: [], ingredients: "broccoli", method: "" }, { inventory: [], staples: [], spices: [], target: { kcal: 800, protein: 60, carbs: 80, fat: 27 }, tolerance: 10 });
+    expect(ingredientRows(r, 2)[0].amount).toBe("some");
   });
 });

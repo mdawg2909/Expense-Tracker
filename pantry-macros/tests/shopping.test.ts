@@ -32,6 +32,10 @@ describe("shopping list", () => {
     expect(items[0]).toMatchObject({ quantity: 20, unit: "each", grams: 800 }); // slices
   });
 
+  it("keeps the weight of a food it does not know", () => {
+    expect(buyAmount({ grams: 20 })).toBe("20 g");
+  });
+
   it("shares names with amounts, and only what is left to buy", () => {
     const list = addLines([], [line("lime", "Limes", 60, "A"), line("basmati-rice", "Rice", 150, "A")]);
     list[1].done = true;

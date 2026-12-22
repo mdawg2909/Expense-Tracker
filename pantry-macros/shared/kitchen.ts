@@ -11,7 +11,7 @@ export interface IngredientRow {
   tag?: "Buy" | "Staple";
 }
 
-const weight = (g: number) => (g >= 1000 ? `${+(g / 1000).toFixed(2)} kg` : g < 2 ? "under 2 g" : `${Math.round(g)} g`);
+const weight = (g: number) => (g <= 0 ? "some" : g >= 1000 ? `${+(g / 1000).toFixed(2)} kg` : g < 2 ? "under 2 g" : `${Math.round(g)} g`);
 
 /** Every ingredient for this many servings, with the spice blend written out jar by jar. */
 export function ingredientRows(r: Recipe, servings: number): IngredientRow[] {

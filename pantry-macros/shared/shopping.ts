@@ -47,7 +47,8 @@ const byTheSlice = (foodId: string) => FOOD_BY_ID[foodId]?.unitName === "slice";
 /** What to buy: whole ones for things sold singly (2 limes, not 60 g), grams otherwise. */
 export function buyAmount(i: Pick<ShopItem, "foodId" | "grams">): string | null {
   if (i.foodId === "spices") return "1 jar";
-  if (!i.foodId || i.grams == null) return null;
+  if (!i.grams) return null;
+  if (!i.foodId) return i.grams >= 1000 ? `${+(i.grams / 1000).toFixed(2)} kg` : `${Math.round(i.grams)} g`;
   const f = FOOD_BY_ID[i.foodId];
   if (byTheSlice(i.foodId)) return units(i.grams, LOAF) === 1 ? "1 loaf" : `${units(i.grams, LOAF)} loaves`;
   if (f?.unitGrams && f.unitName && f.unitName !== "litre") {
