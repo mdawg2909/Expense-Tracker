@@ -10,7 +10,7 @@ const PER_GRAM: Record<Macro, number> = { protein: 4, carbs: 4, fat: 9 };
 export const DAY_KCAL = [1200, 6000] as const;
 export const DAY_PROTEIN = 300; // g
 /** The least and most of the calories each macro may be. Wide enough for a low carb diet chosen on purpose. */
-const SHARE: Record<Macro, readonly [number, number]> = { protein: [0.1, 0.45], carbs: [0.05, 0.7], fat: [0.2, 0.7] };
+export const SHARE: Record<Macro, readonly [number, number]> = { protein: [0.1, 0.45], carbs: [0.05, 0.7], fat: [0.2, 0.7] };
 
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
 /** How many plates the numbers are split over: one when they are for the day. */

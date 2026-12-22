@@ -11,7 +11,7 @@ import { writeMine } from "./MineSheet";
 import { AteSheet } from "./Ate";
 import { Icon, Readout, Sheet, Stack, Stepper, grams } from "../ui";
 
-export function RecipeSheet(props: { recipe: Recipe | null; batch?: number; target: Macros; tolerance: number; onClose: () => void }) {
+export function RecipeSheet(props: { recipe: Recipe | null; batch?: number; target: Macros; tolerance: number; goal?: string; onClose: () => void }) {
   const s = useStore();
   const [servings, setServings] = useState(1);
   const [cooking, setCooking] = useState(false);
@@ -75,7 +75,7 @@ export function RecipeSheet(props: { recipe: Recipe | null; batch?: number; targ
       >
         <Stack recipe={r} />
         <p class="sheet__lead">{r.summary}</p>
-        <Readout target={props.target} actual={r.perServing} tolerance={props.tolerance} caption="Per serving, against your target" />
+        <Readout target={props.target} actual={r.perServing} tolerance={props.tolerance} caption={props.goal ? `Per serving, sized for ${props.goal.toLowerCase()}` : "Per serving, against your target"} />
 
         <div class="row-field">
           <span>Servings</span>

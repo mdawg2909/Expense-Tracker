@@ -8,13 +8,6 @@ const FIRST = 4;
 export function TraybakeView(props: { bakes: Traybakes; label: (r: Recipe) => preact.JSX.Element }) {
   const { forget, later } = props.bakes;
   const [all, setAll] = useState(false);
-  if (!forget.length && !later.length)
-    return (
-      <div class="empty">
-        <h2>No traybakes fit</h2>
-        <p>These are all chicken, so your food preferences or protein target may leave them out.</p>
-      </div>
-    );
   return (
     <>
       {forget.length > 0 && (
@@ -23,7 +16,7 @@ export function TraybakeView(props: { bakes: Traybakes; label: (r: Recipe) => pr
             <span>Set and forget</span>
             <span class="list-head__count num">{forget.length}</span>
           </h2>
-          <p class="note">Chicken, potatoes and veg go in together. One timer, 35 minutes, nothing to turn or add.</p>
+          <p class="note">10 minutes to chop, then 35 in the oven, all together. Nothing to turn or add.</p>
           <ul class="labels" role="list">
             {forget.map(props.label)}
           </ul>

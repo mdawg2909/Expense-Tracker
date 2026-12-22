@@ -12,6 +12,7 @@ export interface ShopItem {
   spice?: string; // which spice, when foodId is "spices"
   grams?: number;
   recipes?: string[]; // what it is for
+  own?: boolean; // you put it here before a recipe wanted it too, so it outlives that recipe
 }
 
 export interface ShopLine {
@@ -30,6 +31,7 @@ export function addLines(list: ShopItem[], lines: ShopLine[]): ShopItem[] {
   for (const l of lines) {
     const same = out.find((i) => !i.done && (l.foodId && i.foodId ? i.foodId === l.foodId && i.spice === l.spice : i.name.toLowerCase() === l.name.toLowerCase()));
     if (same) {
+      if (!same.recipes?.length) same.own = true;
       same.foodId ??= l.foodId ?? undefined;
       same.grams = (same.grams ?? 0) + l.grams;
       same.recipes = [...new Set([...(same.recipes ?? []), l.recipe])];
@@ -46,6 +48,12 @@ export function removeLines(list: ShopItem[], lines: ShopLine[]): ShopItem[] {
     if (!it) continue;
     it.grams = Math.max(0, (it.grams ?? 0) - l.grams);
     it.recipes = it.recipes!.filter((r) => r !== l.recipe);
+    if (it.own && !it.recipes.length) {
+      // back to how you wrote it
+      delete it.recipes;
+      delete it.own;
+      if (!it.grams) delete it.grams;
+    }
   }
   return out.filter((i) => i.done || !i.recipes || i.recipes.length > 0);
 }

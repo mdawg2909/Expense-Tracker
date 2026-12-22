@@ -75,6 +75,14 @@ export function offer(own: Recipe[], library: Recipe[], ctx: { hour: number; soo
   return [...own, ...library].filter((r) => !r.meal || r.meal.includes(meal)).sort((a, b) => b.perServing.protein - a.perServing.protein).slice(0, 12);
 }
 
+/** Every dinner to choose a week from: yours first, then on target, then the shortest shop. */
+export function dinnersFor(engine: Omit<EngineInput, "allowExtras" | "browse">, yours: Recipe[]): Recipe[] {
+  const dinner = (r: Recipe) => !r.meal || r.meal.includes("dinner");
+  const library = suggestRecipes({ ...engine, allowExtras: true, browse: true }).filter((r) => dinner(r) && enoughProtein(r, engine.tolerance));
+  library.sort((a, b) => Number(b.fit.within) - Number(a.fit.within) || a.extras.length - b.extras.length);
+  return [...yours.filter(dinner), ...chickenLed(library, (r) => `${r.fit.within}/${r.extras.length}`)];
+}
+
 export interface PlanInput extends Omit<EngineInput, "allowExtras" | "browse" | "servings"> {
   days: number;
   servings: number; // of each dish

@@ -433,8 +433,25 @@ for (const text of part === "flows" ? [] : [100, 200]) {
   await page.getByRole("button", { name: "More: People" }).click();
   await settle();
   await layout("plan sheet");
-  await page.getByRole("button", { name: "Plan 4 dinners" }).click();
+  // pick two yourself, one of them a traybake, and have the other two filled in
+  await page.getByRole("button", { name: "Pick dinners" }).click();
+  const list = page.getByRole("list", { name: "Dinners" });
+  const mine = [];
+  const tick = async (n) => {
+    mine.push(await list.locator(".row__name").nth(n).innerText());
+    await list.locator("input").nth(n).click();
+  };
+  await tick(3);
+  await page.getByLabel("Kind of dinner").selectOption("bakes");
+  await page.getByRole("dialog").getByRole("button", { name: "High protein" }).click();
+  if (!(await list.locator("input").count())) failures.push(`${at}: no high protein traybakes to pick`);
+  else await tick(0);
+  await settle();
+  await layout("dinner picker");
+  if (text === 100) await page.screenshot({ path: `${out}/390-light-16-picker.png` });
+  await page.getByRole("button", { name: "Add 2 for me" }).click();
   let st = await state(page);
+  if (mine.some((t, i) => st.plan?.meals[i]?.recipe.title !== t)) failures.push(`${at}: the week does not start with what was picked: ${mine.join(" / ")}`);
   if (st.plan?.meals.length !== 4 || new Set(st.plan.meals.map((m) => m.recipe.id)).size !== 4) failures.push(`${at}: the plan is not four different dinners`);
   await layout("planned week");
   await page.getByRole("button", { name: /^Add the shop/ }).click();
@@ -443,14 +460,25 @@ for (const text of part === "flows" ? [] : [100, 200]) {
   if (listed < 5) failures.push(`${at}: the plan put only ${listed} items on the list`);
   // a swap keeps the list in step with the plan
   await page.getByRole("button", { name: /^Swap / }).nth(1).click();
+  await settle();
+  await layout("swap a dinner");
+  const wanted = await list.locator(".row__name").nth(2).innerText();
+  await list.locator("button").nth(2).click();
   const swapped = await state(page);
   if (swapped.plan.meals[1].recipe.id === st.plan.meals[1].recipe.id) failures.push(`${at}: the swap kept the dish`);
+  if (swapped.plan.meals[1].recipe.title !== wanted) failures.push(`${at}: the swap is not the dish that was tapped`);
   const on = new Set(swapped.shopping.flatMap((i) => i.recipes ?? []));
   if (on.has(st.plan.meals[1].recipe.title)) failures.push(`${at}: the swapped-out dish is still on the shopping list`);
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   if ((await state(page)).shopping.length) failures.push(`${at}: clearing the plan left its food on the list`);
   await page.getByRole("button", { name: "Undo" }).click();
   if ((await state(page)).plan?.meals.length !== 4) failures.push(`${at}: undo did not bring the plan back`);
+  await page.getByRole("button", { name: "Add a dinner" }).click();
+  await page.getByRole("button", { name: "Choose for me" }).click();
+  if ((await state(page)).plan?.meals.length !== 5) failures.push(`${at}: Add a dinner did not add one`);
+  await page.getByRole("button", { name: /^Swap / }).nth(4).click();
+  await page.getByRole("button", { name: "Remove it" }).click();
+  if ((await state(page)).plan?.meals.length !== 4) failures.push(`${at}: Remove it did not take the dinner off`);
 
   // quick meals: on Today, and as a view on Recipes, all 20 minutes or less
   await page.locator('a[href="#quick"]').click();
@@ -472,6 +500,23 @@ for (const text of part === "flows" ? [] : [100, 200]) {
   const forget = page.getByRole("region", { name: "Set and forget" });
   if ((await forget.locator(".label").count()) < 6) failures.push(`${at}: too few set-and-forget traybakes`);
   if (text === 100) await page.screenshot({ path: `${out}/390-light-14-traybakes.png` });
+  // what you feel like, within traybakes
+  const protein = async () => (await page.locator(".label__macros .num").allInnerTexts()).filter((_, i) => i % 3 === 0).map((t) => parseInt(t, 10));
+  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  const usual = await protein();
+  await page.getByRole("button", { name: "High protein", exact: true }).click();
+  await settle();
+  const high = await protein();
+  if (!high.length || mean(high) < mean(usual) + 4) failures.push(`${at}: High protein traybakes hold ${mean(high).toFixed(0)} g against ${mean(usual).toFixed(0)} g`);
+  await layout("high protein traybakes");
+  if (text === 100) await page.screenshot({ path: `${out}/390-light-17-feel.png` });
+  await page.getByRole("button", { name: "High protein", exact: true }).click();
+  await page.getByRole("button", { name: "Cheesy" }).click();
+  const cheesy = await page.locator(".label").count();
+  if (!cheesy || cheesy >= usual.length) failures.push(`${at}: Cheesy leaves ${cheesy} of ${usual.length} traybakes`);
+  if (!/for Cheesy/.test(await page.locator(".feel__on").innerText())) failures.push(`${at}: the choices in use are not named`);
+  await page.locator(".feel__on").getByRole("button", { name: "Clear" }).click();
+  if ((await page.locator(".label").count()) !== usual.length) failures.push(`${at}: Clear does not bring the traybakes back`);
   await forget.locator(".label__hit").first().click();
   await settle();
   await layout("traybake recipe");

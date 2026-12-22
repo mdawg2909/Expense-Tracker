@@ -5,7 +5,7 @@ import type { Macros } from "../../shared/foods";
 import { getState, update, useStore } from "../store";
 import { Readout, Sheet, Stepper, Toggle } from "../ui";
 
-export function TargetsReadout(props: { target: Macros; resized: boolean; onEdit: () => void }) {
+export function TargetsReadout(props: { target: Macros; resized: boolean; goal?: string; onEdit: () => void }) {
   const s = useStore();
   const t = s.targets;
   const target = props.target;
@@ -16,7 +16,7 @@ export function TargetsReadout(props: { target: Macros; resized: boolean; onEdit
       compact
       slim
       tolerance={t.tolerance}
-      caption={props.resized ? "Next meal, resized for today" : `${name}, per meal, ±${t.tolerance}%`}
+      caption={props.goal ? `${props.goal} portions, for now` : props.resized ? "Next meal, resized for today" : `${name}, per meal, ±${t.tolerance}%`}
       onEdit={props.onEdit}
     />
   );

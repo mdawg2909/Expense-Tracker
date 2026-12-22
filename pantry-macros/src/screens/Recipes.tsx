@@ -20,14 +20,21 @@ import { quickMeals } from "../../shared/quick";
 import { QuickView } from "./Quick";
 import { batchServings, traybakes } from "../../shared/traybakes";
 import { TraybakeView } from "./Traybakes";
+import { FeelRow, NothingFits } from "./Feel";
+import { felt, goalTarget, GOALS, NO_FEEL, type Feel } from "../../shared/feel";
 
 const PER_CUISINE = 4;
 const NEAR = 10;
 
 export function RecipesScreen() {
   const s = useStore();
-  const { next, engine, soon } = useKitchen();
-  const target = next.target;
+  const { next, engine: usual, soon } = useKitchen();
+  const [feel, setFeel] = useState<Feel>(NO_FEEL);
+  // a goal sizes every plate again, so the list, the readout and the recipe all agree
+  const target = useMemo(() => goalTarget(next.target, feel.goal), [next.target, feel.goal]);
+  const engine = useMemo(() => ({ ...usual, target }), [usual, target]);
+  const goal = GOALS.find((g) => g.id === feel.goal)?.label;
+  const suits = (rs: Recipe[]) => felt(rs, feel, s.targets.tolerance);
   const [extra, setExtra] = useState<Recipe[]>([]);
   const [asking, setAsking] = useState<"idle" | "loading" | { message: string; fix: string }>("idle");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -59,25 +66,36 @@ export function RecipesScreen() {
   }, [local, yours, extra, browsing, s.targets.tolerance]);
   const [query, setQuery] = useState("");
   const [when, setWhen] = useState<When>("any");
-  const recipes = useMemo(() => findRecipes(pool, query, when), [pool, query, when]);
+  const found = useMemo(() => findRecipes(pool, query, when), [pool, query, when]);
+  const recipes = useMemo(() => suits(found), [found, feel]);
   const [nearAll, setNearAll] = useState(false);
   const [lowOpen, setLowOpen] = useState(false);
   const [cuisine, setCuisine] = useState<string | null>(null);
   const groups = useMemo(() => cuisinesOf(recipes), [recipes]);
   const pick = cuisine && groups.some((g) => g.cuisine === cuisine) ? cuisine : null;
   const inPick = (r: Recipe) => !pick || cuisineLabel(r.cuisine) === pick;
-  const filtered = query.trim() !== "" || when !== "any";
+  const feeling = feel.goal !== null || feel.tags.length > 0;
+  const filtered = query.trim() !== "" || when !== "any" || feeling;
   const own = recipes.filter((r) => r.origin === "mine" && inPick(r));
   const onTarget = chickenLed(recipes.filter((r) => r.origin !== "mine" && r.fit.within && inPick(r)));
   const near = chickenLed(recipes.filter((r) => r.origin !== "mine" && !r.fit.within && enough(r) && inPick(r)));
   const low = recipes.filter((r) => r.origin !== "mine" && !r.fit.within && !enough(r) && inPick(r));
   const [finding, setFinding] = useState(false);
   const label = (r: Recipe) => <RecipeLabel key={r.id} recipe={r} soon={soon} onOpen={() => setOpenId(r.id)} />;
-  const quick = useMemo(() => (view === "quick" ? quickMeals(engine, new Date().getHours(), yours) : null), [view, engine, yours]);
-  const bakes = useMemo(() => (view === "traybakes" ? traybakes(engine) : null), [view, engine]);
+  const quickAll = useMemo(() => (view === "quick" ? quickMeals(engine, new Date().getHours(), yours) : null), [view, engine, yours]);
+  const bakesAll = useMemo(() => (view === "traybakes" ? traybakes(engine) : null), [view, engine]);
+  // Quick and Traybakes keep their own groups; the same choices narrow each one
+  const whole = quickAll ? [...quickAll.ready, ...quickAll.fifteen, ...quickAll.twenty] : bakesAll ? [...bakesAll.forget, ...bakesAll.later] : found;
+  const shown = quickAll || bakesAll ? suits(whole) : recipes;
+  const at = cuisine && (quickAll || bakesAll) ? shown.filter((r) => cuisineLabel(r.cuisine) === cuisine) : shown;
+  const keep = (rs: Recipe[]) => rs.filter((r) => at.includes(r));
+  const quick = quickAll && { ready: keep(quickAll.ready), fifteen: keep(quickAll.fifteen), twenty: keep(quickAll.twenty) };
+  const bakes = bakesAll && { forget: keep(bakesAll.forget), later: keep(bakesAll.later) };
+  const clear = () => { setFeel(NO_FEEL); setCuisine(null); setQuery(""); setWhen("any"); };
+  const row = <FeelRow id="cuisine" usual={next.target} recipes={whole} shown={shown} tolerance={s.targets.tolerance} feel={feel} onFeel={setFeel} cuisine={quickAll || bakesAll ? cuisine : pick} onCuisine={setCuisine} />;
   const saved = useMemo(() => s.saved.map((r) => refreshed(r, s.inventory, s.staples, s.spices)), [s.saved, s.inventory, s.staples, s.spices]);
   // from Saved, open the saved one: the amounts you kept, not today's
-  const open = (view === "saved" ? saved.find((r) => r.id === openId) : undefined) ?? (quick ? [...quick.ready, ...quick.fifteen, ...quick.twenty] : bakes ? [...bakes.forget, ...bakes.later] : []).find((r) => r.id === openId) ?? pool.find((r) => r.id === openId) ?? null;
+  const open = (view === "saved" ? saved.find((r) => r.id === openId) : undefined) ?? whole.find((r) => r.id === openId) ?? pool.find((r) => r.id === openId) ?? null;
 
   async function askMore() {
     setAsking("loading");
@@ -100,7 +118,7 @@ export function RecipesScreen() {
         </button>
       </header>
 
-      <TargetsReadout target={target} resized={next.changed} onEdit={() => setTargetsOpen(true)} />
+      <TargetsReadout target={view === "saved" ? next.target : target} resized={next.changed} goal={view === "saved" ? undefined : goal} onEdit={() => setTargetsOpen(true)} />
 
       <div class="source">
       <div class="switch" role="group" aria-label="Which recipes">
@@ -133,7 +151,7 @@ export function RecipesScreen() {
         </button>}
       </div>
 
-      {view === "saved" ? <SavedView mine={yours} saved={saved} soon={soon} onOpen={setOpenId} onBrowse={() => setView("all")} /> : quick ? <QuickView quick={quick} floor={proteinFloor(target, s.targets.tolerance)} label={label} /> : bakes ? <TraybakeView bakes={bakes} label={label} /> : <>
+      {view === "saved" ? <SavedView mine={yours} saved={saved} soon={soon} onOpen={setOpenId} onBrowse={() => setView("all")} /> : quick ? <>{row}{at.length ? <QuickView quick={quick} floor={proteinFloor(target, s.targets.tolerance)} label={label} /> : <NothingFits what="quick meals" onClear={clear} />}</> : bakes ? <>{row}{at.length ? <TraybakeView bakes={bakes} label={label} /> : <NothingFits what="traybakes" onClear={clear} />}</> : <>
       {finding && <div class="find">
         <label class="visually-hidden" for="find-q">
           Search recipes
@@ -151,28 +169,14 @@ export function RecipesScreen() {
         </select>
       </div>}
 
-      {groups.length > 1 && (
-        <div class="cuisines">
-          <label class="visually-hidden" for="cuisine">
-            Cuisine
-          </label>
-          <select id="cuisine" class="input select" value={pick ?? ""} onChange={(e) => setCuisine((e.target as HTMLSelectElement).value || null)}>
-            <option value="">All cuisines ({recipes.length})</option>
-            {groups.map((g) => (
-              <option key={g.cuisine} value={g.cuisine}>
-                {g.cuisine} ({g.count})
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      {row}
 
       {recipes.length === 0 && filtered && (
         <div class="empty">
           <h2>No recipe matches</h2>
-          <p>{browsing ? "Try one ingredient, such as chicken, or another meal." : "Nothing in your pantry makes that. All recipes shows what you would need to buy."}</p>
-          <button class="btn btn--quiet" onClick={() => { setQuery(""); setWhen("any"); }}>
-            Clear the search
+          <p>{browsing ? feeling ? "Take one choice off, or search for something else." : "Try one ingredient, such as chicken, or another meal." : "Nothing in your pantry makes that. All recipes shows what you would need to buy."}</p>
+          <button class="btn btn--quiet" onClick={clear}>
+            Clear {feeling ? "the choices" : "the search"}
           </button>
         </div>
       )}
@@ -282,7 +286,7 @@ export function RecipesScreen() {
 
       </>}
 
-      <RecipeSheet recipe={open} batch={bakes ? batchServings(s.people) : undefined} target={target} tolerance={s.targets.tolerance} onClose={() => setOpenId(null)} />
+      <RecipeSheet recipe={open} goal={view === "saved" ? undefined : goal} batch={bakes ? batchServings(s.people) : undefined} target={view === "saved" ? next.target : target} tolerance={s.targets.tolerance} onClose={() => setOpenId(null)} />
       <TargetsSheet open={targetsOpen} onClose={() => setTargetsOpen(false)} />
     </section>
   );

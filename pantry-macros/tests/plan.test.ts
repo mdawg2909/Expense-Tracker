@@ -55,6 +55,20 @@ describe("planning a week", () => {
   });
 });
 
+describe("what you put on the list yourself", () => {
+  const line = { foodId: "basmati-rice", name: "Rice", grams: 200, recipe: "Pilaf" };
+  it("stays when the dinner that shared it is swapped out", () => {
+    const own = [{ id: "1", name: "Rice", done: false, foodId: "basmati-rice" }];
+    const after = removeLines(addLines(own, [line]), [line]);
+    expect(after).toEqual(own);
+    const half = [{ ...own[0], grams: 500 }];
+    expect(removeLines(addLines(half, [line]), [line])).toEqual(half);
+  });
+  it("goes when only the dinner needed it", () => {
+    expect(removeLines(addLines([], [line]), [line])).toEqual([]);
+  });
+});
+
 describe("cooking for more people", () => {
   it("only suggests what the pantry can feed", () => {
     const inventory = [have("chicken-breast", 220), have("basmati-rice", 1000), have("broccoli", 400), have("red-pepper", 320)];
