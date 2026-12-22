@@ -1,6 +1,10 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Macros } from "../shared/foods";
+import { fitAgainst } from "../shared/macros";
+import { plateShares, verdict } from "../shared/plate";
+import { haptic } from "./haptic";
+import { update, useStore } from "./store";
 import { holdUndo, undoNow, useUndo } from "./undo";
 
 /* ------------------------------------------------------------------ icons */
@@ -15,6 +19,9 @@ export const Icon = {
   close: () => (<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path {...P} d="M6 6l12 12M18 6 6 18" /></svg>),
   minus: () => (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path {...P} d="M6 12h12" /></svg>),
   plus: () => (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path {...P} d="M6 12h12M12 6v12" /></svg>),
+  search: () => (<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle {...P} cx="10.5" cy="10.5" r="6" /><path {...P} d="m15 15 5 5" /></svg>),
+  eye: () => (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path {...P} d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" /><circle {...P} cx="12" cy="12" r="2.8" /></svg>),
+  eyeOff: () => (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path {...P} d="M3 10c2.2 3 5.200 4.500 9 4.500s6.800-1.500 9-4.500M12 14.500V18M6.500 13.200 4.800 16M17.500 13.200l1.700 2.800" /></svg>),
   share: () => (<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path {...P} d="M12 15V3.5M8 7.5l4-4 4 4M6 11H5v9.5h14V11h-1" /></svg>),
 };
 
@@ -129,25 +136,58 @@ const ROWS: { key: keyof Macros; label: string; short: string }[] = [
   { key: "fat", label: "Fat", short: "Fat" },
 ];
 
-export function Readout(props: { target: Macros; actual?: Macros; tolerance: number; caption: string; onEdit?: () => void; footnote?: string; compact?: boolean }) {
+/** The plate: a ring split by where the energy comes from. It stands in for the calories. */
+export function Plate(props: { macros: Macros; large?: boolean }) {
+  const p = plateShares(props.macros);
+  let at = 0;
+  return (
+    <svg class={`plate${props.large ? " plate--large" : ""}`} viewBox="0 0 48 48" aria-hidden="true">
+      <circle class="plate__rim" cx="24" cy="24" r="23" />
+      {ROWS.map(({ key }) => {
+        const share = p[key as keyof typeof p];
+        const arc = <circle key={key} class={`plate__part plate__part--${key}`} cx="24" cy="24" r="14.5" pathLength={100} stroke-dasharray={`${Math.max(0, share - 2.5)} 100`} stroke-dashoffset={-at - 1.25} />;
+        at += share;
+        return share > 2.5 ? arc : null;
+      })}
+    </svg>
+  );
+}
+
+const PEEK = 4000;
+
+export function Readout(props: { target: Macros; actual?: Macros; tolerance: number; caption: string; onEdit?: () => void; compact?: boolean }) {
   const { target, actual, tolerance } = props;
+  const { plate } = useStore();
+  const [peek, setPeek] = useState(false);
+  useEffect(() => {
+    if (!peek) return;
+    const t = setTimeout(() => setPeek(false), PEEK);
+    return () => clearTimeout(t);
+  }, [peek]);
   const main = actual ?? target;
-  const Tag = props.onEdit ? "button" : "div";
   if (props.compact)
     return (
-      <Tag class={`readout readout--strip${props.onEdit ? " readout--button" : ""}`} onClick={props.onEdit} type={props.onEdit ? "button" : undefined}>
+      <div class={`readout readout--strip${plate ? " is-plate" : ""}`}>
+        <button class="readout--button" onClick={props.onEdit} aria-label={`Change your target: ${props.caption}`} />
         <span class="readout__caption">
-          {props.caption}
-          {props.onEdit && <span class="readout__edit">Change</span>}
+          <span>{props.caption}</span>
+          <span class="readout__edit" aria-hidden="true">Change</span>
         </span>
         <span class="strip">
-          <span class="strip__energy">
-            <span class="readout__kcal num">{Math.round(main.kcal)}</span>
-            <span class="readout__unit">kcal</span>
-          </span>
+          <button class="strip__energy" onClick={() => { update((s) => ({ plate: !s.plate })); haptic(); }} aria-pressed={plate} aria-label={plate ? "Calories hidden. Show them" : `${Math.round(main.kcal)} kcal. Hide calories`}>
+            <span class="turn" key={String(plate)}>
+              {plate ? <Plate macros={main} /> : (
+                <>
+                  <span class="readout__kcal num">{Math.round(main.kcal)}</span>
+                  <span class="strip__unit"><Icon.eye /><span class="readout__unit">kcal</span></span>
+                </>
+              )}
+            </span>
+            {plate && <Icon.eyeOff />}
+          </button>
           {ROWS.map((r) => (
             <span class="strip__cell" key={r.key}>
-              <span class="strip__label">{r.short}</span>
+              <span class={`strip__label key key--${r.key}`}>{r.short}</span>
               <span class="strip__grams num">
                 {Math.round(main[r.key])}
                 <span class="strip__g"> g</span>
@@ -155,39 +195,43 @@ export function Readout(props: { target: Macros; actual?: Macros; tolerance: num
             </span>
           ))}
         </span>
-      </Tag>
+      </div>
     );
+  const hidden = plate && !peek;
   return (
-    <Tag class={`readout${props.onEdit ? " readout--button" : ""}`} onClick={props.onEdit} type={props.onEdit ? "button" : undefined}>
-      <span class="readout__caption">
-        {props.caption}
-        {props.onEdit && <span class="readout__edit">Change</span>}
-      </span>
-      <span class="readout__energy">
-        <span class="readout__kcal num">{Math.round(main.kcal)}</span>
-        <span class="readout__unit">kcal</span>
-        {actual && <Delta actual={actual.kcal} target={target.kcal} tolerance={tolerance} unit="kcal" />}
-      </span>
+    <div class={`readout${plate ? " is-plate" : ""}`}>
+      <span class="readout__caption">{props.caption}</span>
+      {hidden ? (
+        <span class="readout__energy readout__energy--plate" key="plate">
+          <Plate macros={main} large />
+          <span class="readout__verdict">
+            <strong>{verdict(fitAgainst(main, target, tolerance))}</strong>
+            <button class="link-btn" onClick={() => setPeek(true)}>
+              Peek at calories
+            </button>
+          </span>
+        </span>
+      ) : (
+        <span class="readout__energy" key="kcal">
+          <span class="readout__kcal num">{Math.round(main.kcal)}</span>
+          <span class="readout__unit">kcal</span>
+          {actual && <Delta actual={actual.kcal} target={target.kcal} tolerance={tolerance} unit="kcal" />}
+        </span>
+      )}
       <span class="readout__rows">
         {ROWS.map((r) => (
           <span class="readout__row" key={r.key}>
-            <span class="readout__label">{r.label}</span>
+            <span class={`readout__label key key--${r.key}`}>{r.label}</span>
             <span class="readout__grams num">
               {Math.round(main[r.key])}
               <span class="readout__g"> g</span>
             </span>
-            {actual ? <Band actual={actual[r.key]} target={target[r.key]} tolerance={tolerance} /> : <span class="readout__share num">{shareOf(target, r.key)}% of kcal</span>}
+            <Band actual={main[r.key]} target={target[r.key]} tolerance={tolerance} />
           </span>
         ))}
       </span>
-      {props.footnote && <span class="readout__foot">{props.footnote}</span>}
-    </Tag>
+    </div>
   );
-}
-
-function shareOf(m: Macros, k: keyof Macros) {
-  const kcal = k === "fat" ? m.fat * 9 : m[k] * 4;
-  return m.kcal > 0 ? Math.round((kcal / m.kcal) * 100) : 0;
 }
 
 export function pct(actual: number, target: number) {

@@ -8,21 +8,46 @@ import { getState, update, useStore } from "../store";
 import { Icon } from "../ui";
 import { offerUndo } from "../undo";
 import { RecipeLabel } from "./Recipes";
+import { minesFor } from "../../shared/mine";
+import { writeMine } from "./MineSheet";
 import { RecipeSheet } from "./RecipeSheet";
 
 export function SavedScreen() {
   const s = useStore();
   const [openId, setOpenId] = useState<string | null>(null);
-  const open = s.saved.find((r) => r.id === openId) ?? null;
+  const mine = minesFor(s.mine, { inventory: s.inventory, staples: s.staples, spices: s.spices, target: perMealTarget(s.targets), tolerance: s.targets.tolerance });
+  const open = [...mine, ...s.saved].find((r) => r.id === openId) ?? null;
   return (
     <section class="screen" aria-labelledby="saved-h">
       <header class="screen__head">
         <h1 id="saved-h">Saved</h1>
+        <button class="btn btn--quiet btn--small" onClick={() => writeMine()}>
+          <Icon.plus /> {s.draft ? "Finish yours" : "Add yours"}
+        </button>
       </header>
-      {s.saved.length === 0 ? (
+      {mine.length > 0 && (
+        <>
+          <h2 class="list-head">
+            <span>Yours</span>
+            <span class="list-head__count num">{mine.length}</span>
+          </h2>
+          <ul class="labels" role="list">
+            {mine.map((r) => (
+              <RecipeLabel key={r.id} recipe={r} tolerance={s.targets.tolerance} onOpen={() => setOpenId(r.id)} />
+            ))}
+          </ul>
+          {s.saved.length > 0 && (
+            <h2 class="list-head">
+              <span>Saved from the library</span>
+              <span class="list-head__count num">{s.saved.length}</span>
+            </h2>
+          )}
+        </>
+      )}
+      {s.saved.length === 0 && mine.length > 0 ? null : s.saved.length === 0 ? (
         <div class="empty">
           <h2>No saved recipes</h2>
-          <p>Open a recipe and tap Save to keep it here, with its weights and macros.</p>
+          <p>Open a recipe and tap Save to keep it here, or write down one of your own.</p>
           <a class="btn btn--quiet" href="#recipes" onClick={go("recipes")}>
             Browse recipes
           </a>

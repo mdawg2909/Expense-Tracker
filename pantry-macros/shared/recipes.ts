@@ -210,5 +210,5 @@ export function cuisineLabel(c: string | undefined): string {
 export function cuisinesOf(recipes: Recipe[]): { cuisine: string; count: number }[] {
   const n = new Map<string, number>();
   for (const r of recipes) n.set(cuisineLabel(r.cuisine), (n.get(cuisineLabel(r.cuisine)) ?? 0) + 1);
-  return [...n].map(([cuisine, count]) => ({ cuisine, count })).sort((a, b) => b.count - a.count || a.cuisine.localeCompare(b.cuisine));
+  return [...n].map(([cuisine, count]) => ({ cuisine, count })).sort((a, b) => Number(b.cuisine === "Yours") - Number(a.cuisine === "Yours") || b.count - a.count || a.cuisine.localeCompare(b.cuisine));
 }

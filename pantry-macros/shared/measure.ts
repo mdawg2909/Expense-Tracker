@@ -5,6 +5,8 @@ import { spoons } from "./spices";
 const PER_TSP: Record<string, number> = {
   "olive-oil": 4.5, honey: 7, "soy-sauce": 5.5, "peanut-butter": 5.3, pesto: 5, "curry-paste": 5, "mango-chutney": 6, salt: 6, "black-pepper": 2.3, butter: 4.7,
 };
+/** For anything else, about a teaspoon of water. */
+export const gramsPerTsp = (foodId: string) => PER_TSP[foodId] ?? 5;
 /** One of these is a slice, whatever a whole one weighs. */
 const SLICE: Record<string, number> = { "white-bread": 40, "wholemeal-bread": 40 };
 

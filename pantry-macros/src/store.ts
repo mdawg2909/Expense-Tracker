@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { DEFAULT_STAPLES } from "../shared/foods";
 import { DEFAULT_TARGETS, type TargetSettings } from "../shared/macros";
+import type { MyRecipe } from "../shared/mine";
 import type { ShopItem } from "../shared/shopping";
 import { COMMON_SPICES, nameSpices } from "../shared/spices";
 import type { InventoryItem, Recipe } from "../shared/types";
@@ -33,6 +34,10 @@ export interface State {
   targets: TargetSettings;
   allowExtras: boolean;
   saved: Recipe[];
+  mine: MyRecipe[]; // recipes you wrote
+  draft: MyRecipe | null; // one being written, kept until it is added
+  writing: boolean; // the form is open
+  plate: boolean; // plate view: calories hidden everywhere
   history: ScanRecord[];
   shopping: ShopItem[];
   check: InventoryItem[]; // lines the reader was not sure of, waiting for a tap on Scan
@@ -48,6 +53,10 @@ const initial: State = {
   targets: DEFAULT_TARGETS,
   allowExtras: false,
   saved: [],
+  mine: [],
+  draft: null,
+  writing: false,
+  plate: false,
   history: [],
   shopping: [],
   check: [],
@@ -66,6 +75,7 @@ function load(): State {
     // spices used to be one switch; it is now a rack, and saved recipes name theirs
     if (!saved.spices && saved.staples && !saved.staples.includes("spices")) s.spices = [];
     if (!s.staples.includes("spices")) s.staples = [...s.staples, "spices"];
+    s.writing = false;
     s.saved = s.saved.map((r) => nameSpices(r));
     // a reload mid-read: those photos are waiting again, not reading
     s.photos = s.photos.map((p) => (p.status === "reading" ? { ...p, status: "queued" } : p));

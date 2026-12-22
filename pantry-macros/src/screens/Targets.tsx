@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "preact/hooks";
-import { consistency, perMealTarget, PRESET_ORDER, PRESETS, type TargetSettings } from "../../shared/macros";
+import { atwater, consistency, perMealTarget, PRESET_ORDER, PRESETS, type TargetSettings } from "../../shared/macros";
 import type { Macros } from "../../shared/foods";
 import { update, useStore } from "../store";
-import { Readout, Sheet, Stepper } from "../ui";
+import { Readout, Sheet, Stepper, Toggle } from "../ui";
 
 export function TargetsReadout(props: { onEdit: () => void }) {
   const s = useStore();
@@ -66,6 +66,12 @@ export function TargetsSheet(props: { open: boolean; onClose: () => void }) {
   const check = consistency(t.values);
   const set = (patch: Partial<TargetSettings>) => update((st) => ({ targets: { ...st.targets, ...patch } }));
 
+  /** With calories hidden, they follow the macros, so the target always adds up. */
+  function setMacro(key: keyof Macros, v: number) {
+    const values = { ...t.values, [key]: v };
+    set({ preset: "custom", values: s.plate ? { ...values, kcal: Math.round(atwater(values)) } : values });
+  }
+
   function setMode(mode: "day" | "meal") {
     if (mode === t.mode) return;
     const k = mode === "meal" ? 1 / t.meals : t.meals;
@@ -84,7 +90,7 @@ export function TargetsSheet(props: { open: boolean; onClose: () => void }) {
       </fieldset>
 
       <div class="fields">
-        {FIELDS.map((f) => (
+        {FIELDS.filter((f) => !s.plate || f.key !== "kcal").map((f) => (
           <label class="field" key={f.key}>
             <span class="field__label">{f.label}</span>
             <span class="field__box">
@@ -97,7 +103,7 @@ export function TargetsSheet(props: { open: boolean; onClose: () => void }) {
                 value={Math.round(t.values[f.key])}
                 onInput={(e) => {
                   const v = Number((e.target as HTMLInputElement).value);
-                  if (Number.isFinite(v)) set({ preset: "custom", values: { ...t.values, [f.key]: Math.max(0, v) } });
+                  if (Number.isFinite(v)) setMacro(f.key, Math.max(0, v));
                 }}
               />
               <span class="field__unit">{f.unit}</span>
@@ -106,7 +112,9 @@ export function TargetsSheet(props: { open: boolean; onClose: () => void }) {
         ))}
       </div>
 
-      {!check.ok && (
+      <Toggle label="Hide calories" hint="See each recipe as a split plate instead" checked={s.plate} onChange={(plate) => update(() => ({ plate }))} />
+
+      {!check.ok && !s.plate && (
         <div class="alert" role="status">
           <p>
             These macros add up to <strong class="num">{check.implied} kcal</strong> at 4, 4 and 9 kcal per gram, {Math.abs(Math.round(check.diffPct))}% {check.diffPct > 0 ? "more" : "less"} than your <span class="num">{Math.round(t.values.kcal)}</span> kcal.

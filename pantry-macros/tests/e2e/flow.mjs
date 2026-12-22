@@ -1,6 +1,6 @@
 // End-to-end check: fixture receipt -> pantry -> recipes, at both iPhone sizes, with the phone in light and dark mode (the app stays light),
 // at 100% and 200% text, with reduced motion; then undo, "not food" remembered, and the failure paths.
-// Usage: node tests/e2e/flow.mjs [baseUrl] [outDir] [--engine webkit|chromium] [--device "iPhone 15"] [--sizes 390x844,430x932]
+// Usage: node tests/e2e/flow.mjs [baseUrl] [outDir] [--engine webkit|chromium] [--device "iPhone 15"] [--sizes 390x844,430x932] [--part screens|flows]
 import { readFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { layoutProblems } from "./layout.mjs";
@@ -12,7 +12,8 @@ const flag = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.ind
 const engine = flag("--engine", "chromium");
 const device = flag("--device", null);
 const sizes = flag("--sizes", "390x844,430x932").split(",").map((s) => s.split("x").map(Number));
-const flagValues = new Set([engine, device, flag("--sizes", null)]);
+const part = flag("--part", "all"); // "screens" or "flows", to run the two halves side by side
+const flagValues = new Set([engine, device, part, flag("--sizes", null)]);
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--") && !flagValues.has(a));
 const base = args[0] ?? "http://localhost:5173";
 const out = args[1] ?? "screens";
@@ -24,7 +25,7 @@ const state = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("pan
 const ctxFor = (w, h, scheme, extra = {}) =>
   browser.newContext({ ...(device ? pw.devices[device] : { deviceScaleFactor: 1 }), viewport: { width: w, height: h }, screen: { width: w, height: h }, colorScheme: scheme, hasTouch: true, ...(engine === "chromium" ? { isMobile: true } : {}), ...extra });
 
-for (const [w, h] of sizes) {
+for (const [w, h] of part === "flows" ? [] : sizes) {
   for (const scheme of ["light", "dark"]) {
     for (const text of [100, 200]) {
       const ctx = await ctxFor(w, h, scheme, { reducedMotion: text === 200 ? "reduce" : "no-preference" });
@@ -98,7 +99,7 @@ for (const [w, h] of sizes) {
       await page.getByRole("button", { name: "Close" }).last().click();
 
       // Targets sheet with a custom value that does not add up.
-      await page.locator(".readout--button").click();
+      await page.locator(".readout--button").click({ position: { x: 100, y: 12 } });
       await page.locator(".field", { hasText: "Protein" }).locator("input").fill("260");
       await page.locator(".alert").waitFor();
       await shoot("5-targets");
@@ -124,6 +125,7 @@ for (const [w, h] of sizes) {
   }
 }
 
+if (part !== "screens") {
 // Undo and "not food": changes happen at once and can be taken back; a correction sticks.
 {
   const ctx = await ctxFor(390, 844, "light");
@@ -200,7 +202,8 @@ for (const [w, h] of sizes) {
   await page.locator(".undo").waitFor();
   const before = await state(page);
   if (before.inventory.length !== 12 || before.check.length) failures.push(`Live Text paste gave ${before.inventory.length} items and ${before.check.length} to check, expected 12 and 0`);
-  await page.getByLabel("Search recipes").fill("keema");
+  await page.getByRole("button", { name: "Search and filter" }).click();
+  await page.locator("#find-q").fill("keema");
   await page.locator(".label__hit").first().click();
   const sheet = page.getByRole("dialog");
   const body = await sheet.innerText();
@@ -286,7 +289,7 @@ for (const [w, h] of sizes) {
   if ((await page.locator(".job").count()) !== 2) failures.push("photos were lost on reload");
   if ((await page.locator(".job__thumb img").count()) !== 2) failures.push("photo thumbnails were lost on reload");
   await page.goto(base + "/#pantry");
-  if (!(await page.getByText("Chicken thighs").count())) failures.push("pantry edit was lost");
+  await page.getByText("Chicken thighs").first().waitFor({ timeout: 5000 }).catch(() => failures.push("pantry edit was lost"));
   await ctx.close();
 }
 
@@ -307,10 +310,11 @@ for (const [w, h] of sizes) {
   if ((await page.locator(".label").count()) < 20) failures.push("See all does not show the whole cuisine");
   await page.getByRole("button", { name: /^Every cuisine/ }).click();
   // search by dish and by ingredient, then by meal
-  await page.getByLabel("Search recipes").fill("keema");
+  await page.getByRole("button", { name: "Search and filter" }).click();
+  await page.locator("#find-q").fill("keema");
   const found = await page.locator(".label__title").allInnerTexts();
   if (!found.length || !found.every((t) => /keema/i.test(t))) failures.push(`searching keema shows ${found.join(", ") || "nothing"}`);
-  await page.getByLabel("Search recipes").fill("zzz");
+  await page.locator("#find-q").fill("zzz");
   await page.getByRole("button", { name: "Clear the search" }).click();
   await page.getByLabel("Meal or time").selectOption("breakfast");
   if ((await page.locator(".label").count()) < 5) failures.push("the breakfast filter shows too few recipes");
@@ -334,9 +338,58 @@ for (const [w, h] of sizes) {
   await ctx.close();
 }
 
+// Plate view hides every calorie; a peek ends by itself; your own recipe joins the list and can be edited, deleted and undone.
+for (const text of [100, 200]) {
+  const ctx = await ctxFor(390, 844, "light", { reducedMotion: text === 200 ? "reduce" : "no-preference" });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => failures.push(`plate ${text}%: page error ${e.message}`));
+  if (text !== 100) await page.addInitScript((t) => document.addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = `${t}%`)), text);
+  await page.goto(base + "/");
+  const layout = async (where) => { for (const f of await layoutProblems(page)) failures.push(`${where} ${text}%: ${f}`); };
+  const calories = () => page.evaluate(() => { const c = document.body.cloneNode(true); c.querySelectorAll("script,noscript").forEach((x) => x.remove()); return (c.textContent.match(/\d+\s*kcal/gi) ?? []).length + [...document.querySelectorAll("[aria-label]")].filter((e) => /\d+ kcal/.test(e.ariaLabel)).length; });
+  if (!(await calories())) failures.push("calories are not shown by default");
+  await page.getByRole("button", { name: /Hide calories/ }).click();
+  await page.waitForTimeout(500);
+  if (await calories()) failures.push(`plate view still shows ${await calories()} calorie figures in the list`);
+  await layout("plate list");
+  await page.locator(".label__hit").first().click();
+  await page.waitForTimeout(500);
+  if (await calories()) failures.push("plate view still shows calories in a recipe");
+  await layout("plate recipe");
+  if (text === 100) await page.screenshot({ path: `${out}/390-light-10-plate.png` });
+  await page.getByRole("button", { name: "Peek at calories" }).click();
+  if (!(await calories())) failures.push("peek does not show the calories");
+  await page.getByRole("button", { name: "Peek at calories" }).waitFor({ timeout: 6000 }).catch(() => failures.push("a peek does not end"));
+  await page.getByRole("button", { name: "Close" }).last().click();
+
+  await page.getByRole("button", { name: "Add yours" }).click();
+  await page.getByLabel("Name").fill("Test chicken rice");
+  await page.getByLabel(/^Ingredients for/).fill("400g chicken breast\n150g basmati rice\n2 tsp cumin\n20g gochujang");
+  await layout("your recipe form");
+  if ((await page.locator(".read__odd").count()) !== 1) failures.push("the form does not flag the food it cannot count");
+  // closing half way keeps the draft, even over a reload
+  await page.getByRole("button", { name: "Close" }).last().click();
+  await page.reload();
+  await page.getByRole("button", { name: "Finish yours" }).click();
+  if ((await page.getByLabel("Name").inputValue()) !== "Test chicken rice") failures.push("a half-written recipe was lost");
+  await page.getByLabel(/^Method/).fill("Fry the chicken for 8 minutes.\nServe.");
+  await page.getByRole("button", { name: "Add to recipes" }).click();
+  if ((await page.locator(".label__title").first().innerText()) !== "Test chicken rice") failures.push("your recipe does not lead the list");
+  await page.locator(".label__hit").first().click();
+  await layout("your recipe");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  if ((await state(page)).mine.length) failures.push("your recipe was not deleted");
+  await page.getByRole("button", { name: "Undo" }).click();
+  if ((await state(page)).mine.length !== 1) failures.push("undo did not bring your recipe back");
+  await ctx.close();
+}
+
+}
+
 await browser.close();
 if (failures.length) {
   console.error([...new Set(failures)].join("\n"));
   process.exit(1);
 }
-console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, opens on Recipes, stays light with the phone in dark mode, recipes grouped and filtered by cuisine, 100% and 200% text, reduced motion; all recipes can be browsed and shopped for`);
+console.log(`e2e ok (${engine}${device ? `, ${device} settings` : ""}, ${sizes.map((s) => s.join("x")).join(" and ")}): 18 sure items straight in, 1 doubtful line held, undo and "not food" work, progress shown while reading, photo failures keep photos and edits; no layout problems, inputs >= 16px, >= 3 recipes on target, opens on Recipes, stays light with the phone in dark mode, recipes grouped and filtered by cuisine, 100% and 200% text, reduced motion; all recipes can be browsed and shopped for; plate view hides calories; your own recipes can be added, edited and deleted`);

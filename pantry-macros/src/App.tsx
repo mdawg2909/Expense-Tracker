@@ -5,6 +5,7 @@ import { Icon, UndoBar } from "./ui";
 import { RecipesScreen } from "./screens/Recipes";
 import { PantryScreen } from "./screens/Pantry";
 import { ScanScreen } from "./screens/Scan";
+import { MineSheet } from "./screens/MineSheet";
 import { SavedScreen, ShopScreen } from "./screens/Lists";
 
 const TABS: { id: Tab; label: string; icon: FunctionComponent; screen: FunctionComponent }[] = [
@@ -29,6 +30,7 @@ export function App() {
       <main class="shell__main" id="main">
         <Screen />
       </main>
+      <MineSheet />
       <UndoBar />
       <nav class="tabbar" aria-label="Sections">
         {TABS.map((t) => (

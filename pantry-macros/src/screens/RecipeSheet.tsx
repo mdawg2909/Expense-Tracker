@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Macros } from "../../shared/foods";
 import type { Recipe } from "../../shared/types";
 import { getState, update, useStore } from "../store";
+import { writeMine } from "./MineSheet";
 import { Icon, Readout, Sheet, Stepper } from "../ui";
 
 export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tolerance: number; onClose: () => void }) {
@@ -16,6 +17,7 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
   const r = props.recipe;
   useEffect(() => setServings(1), [r?.id]);
   if (!r) return null;
+  const own = s.mine.find((m) => m.id === r.id);
 
   const saved = s.saved.some((x) => x.id === r.id);
   const total = (k: keyof Macros) => r.perServing[k] * servings;
@@ -52,9 +54,13 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
         tall
         actions={
           <>
-            <button class="btn btn--quiet" onClick={() => update((st) => ({ saved: saved ? st.saved.filter((x) => x.id !== r.id) : [r, ...st.saved] }))} aria-pressed={saved}>
+            {own ? (
+              <button class="btn btn--quiet" onClick={() => { props.onClose(); writeMine(own); }}>
+                Edit
+              </button>
+            ) : <button class="btn btn--quiet" onClick={() => update((st) => ({ saved: saved ? st.saved.filter((x) => x.id !== r.id) : [r, ...st.saved] }))} aria-pressed={saved}>
               {saved ? "Saved" : "Save"}
-            </button>
+            </button>}
             <button class="btn btn--primary btn--grow" onClick={() => setCooking(true)}>
               Start cooking
             </button>
@@ -70,9 +76,11 @@ export function RecipeSheet(props: { recipe: Recipe | null; target: Macros; tole
         </div>
         {servings > 1 && (
           <p class="note num">
-            All {servings} servings: {Math.round(total("kcal"))} kcal, {Math.round(total("protein"))} g protein, {Math.round(total("carbs"))} g carbs, {Math.round(total("fat"))} g fat.
+            All {servings} servings: {!s.plate && `${Math.round(total("kcal"))} kcal, `}{Math.round(total("protein"))} g protein, {Math.round(total("carbs"))} g carbs, {Math.round(total("fat"))} g fat.
           </p>
         )}
+
+        {r.uncounted && <p class="alert">The numbers leave out {r.uncounted.join(", ").toLowerCase()}. Edit the recipe to add an amount, or a food the app knows.</p>}
 
         <h3 class="sub">Ingredients</h3>
         <ul class="ingredients" role="list">

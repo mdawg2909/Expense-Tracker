@@ -10,7 +10,7 @@
 /* Hallmark · redesign: full, app screens, the Dose system kept · critique in docs/superpowers/hallmark-critique-2026-12-16.md */
 /* Hallmark · dropped onClick={() => update(() => ({ review: null }))}, onClick={() => { confirmReview(); location.hash = "recipes"; }}, onClick={async () => { setTyping(false); setNotice(await submitText(text)); setText(""); }} · the review step's Discard and Add handlers and the old type-sheet submit: confirming is replaced by adding sure items at once with an undo, and the sheet now adds directly */
 /* Hallmark · dropped 2 fields with no name, scan · the app now opens on Recipes, not Scan, by request; the Scan screen, its heading and both fields are unchanged at #scan */
-/* Hallmark · waive 39b · button.readout wraps the whole nutrition panel, 262px tall · the panel itself is the one-tap way to change targets, not a control bar */
+/* Hallmark · waive 39b · button.readout--button covers the whole target panel · the panel itself is the one-tap way to change targets, not a control bar */
 @import url("./tokens.css");
 @import url("./base.css");
 
@@ -168,6 +168,7 @@ body { min-height: 100dvh; overscroll-behavior-y: none; }
 .field__unit { position: absolute; right: var(--space-md); top: 50%; transform: translateY(-50%); color: var(--color-muted); font-size: var(--text-sm); pointer-events: none; }
 .field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); align-items: end; }
 .row-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-md); min-height: 52px; font-weight: 500; }
+.source { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-xs); }
 .find { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .find .input { flex: 1 1 11rem; width: auto; min-width: 0; }
 .find .find__when {
@@ -188,9 +189,10 @@ body { min-height: 100dvh; overscroll-behavior-y: none; }
   border: var(--rule-ink) solid var(--color-ink); border-radius: var(--radius-input);
   background: var(--color-surface); color: var(--color-ink); text-align: left; font: inherit;
 }
-.readout--button { cursor: pointer; transition: transform var(--dur-micro) var(--ease-out), background-color var(--dur-short) var(--ease-out); }
-.readout--button:hover { background: var(--color-paper-2); }
-.readout--button:active { transform: scale(0.99); }
+.readout--strip { position: relative; }
+.readout--button { position: absolute; inset: 0; width: 100%; border: 0; border-radius: inherit; background: transparent; cursor: pointer; transition: background-color var(--dur-short) var(--ease-out); }
+.readout--button:hover { background: color-mix(in oklab, var(--color-ink) 3%, transparent); }
+.readout--button:active { background: color-mix(in oklab, var(--color-ink) 6%, transparent); }
 .readout--button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .readout__caption { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); font-weight: 500; font-size: var(--text-sm); }
 .readout__edit { color: var(--color-accent-deep); text-decoration: underline; text-underline-offset: 0.2em; }
@@ -204,11 +206,20 @@ body { min-height: 100dvh; overscroll-behavior-y: none; }
 .readout__label { font-weight: 500; min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .readout__grams { font: 700 var(--text-xl)/1 var(--font-display); text-align: right; }
 .readout__g { font-size: var(--text-md); }
-.readout__share { text-align: right; font-size: var(--text-sm); color: var(--color-ink-2); }
 /* on Recipes the panel folds to one line of figures, so the first recipe stays in view */
 .readout--strip { padding-bottom: var(--space-sm); }
-.strip { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-xs) var(--space-sm); margin-top: var(--space-2xs); padding-top: var(--space-sm); border-top: var(--rule-heavy) solid var(--color-ink); }
-.strip__energy { display: flex; align-items: baseline; gap: var(--space-2xs); }
+.strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md) var(--space-sm); margin-top: var(--space-2xs); padding-top: var(--space-sm); border-top: var(--rule-heavy) solid var(--color-ink); }
+.strip__energy {
+  position: relative; display: flex; align-items: center; gap: var(--space-xs); min-height: 56px; margin: calc(var(--space-2xs) * -1) calc(var(--space-2xs) * -1); padding: var(--space-2xs); border: 0; border-radius: var(--radius-input);
+  background: transparent; color: var(--color-ink); cursor: pointer; transition: background-color var(--dur-short) var(--ease-out);
+}
+.strip__energy:hover { background: var(--color-paper-2); }
+.strip__energy:active { background: var(--color-paper-3); }
+.strip__energy:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 0; }
+.strip__unit { display: grid; justify-items: start; }
+.strip__unit .readout__unit { line-height: 1; }
+.strip__energy svg:not(.plate) { color: var(--color-ink-2); }
+.strip__energy .turn { display: flex; align-items: center; gap: var(--space-2xs); }
 .strip .readout__kcal { font-size: calc(var(--text-figure) * 0.82); line-height: 0.8; }
 .strip .readout__unit { font-size: var(--text-md); }
 .strip__cell { display: grid; gap: var(--space-3xs); padding-left: var(--space-sm); border-left: var(--rule-hair) solid var(--color-ink); }
@@ -217,9 +228,8 @@ body { min-height: 100dvh; overscroll-behavior-y: none; }
 .strip__g { font-size: var(--text-sm); }
 @container (max-width: 19em) {
   .readout__row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding-block: var(--space-2xs); }
-  .readout__share, .readout__row .band { grid-column: 1 / -1; text-align: left; }
+  .readout__row .band { grid-column: 1 / -1; text-align: left; }
 }
-.readout__foot { display: block; padding-top: var(--space-xs); font-size: var(--text-sm); color: var(--color-ink-2); }
 
 .band { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
 .band__track { position: relative; flex: 1; min-width: 0; height: 8px; border-radius: var(--radius-pill); background: var(--color-paper-3); }
@@ -240,6 +250,25 @@ body { min-height: 100dvh; overscroll-behavior-y: none; }
 .label__hit:hover { background: color-mix(in oklab, var(--color-ink) 3%, transparent); }
 .label__hit:active { background: color-mix(in oklab, var(--color-ink) 6%, transparent); }
 .label__hit:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+/* plate view: the calories turned over to a split plate */
+.plate { flex: none; display: block; width: 52px; height: 52px; }
+.plate--large { width: 116px; height: 116px; }
+.plate__rim { fill: var(--color-surface); stroke: var(--color-rule); stroke-width: 1; }
+.plate__part { fill: none; stroke-width: 11; transform: rotate(-90deg); transform-origin: 24px 24px; }
+.plate__part--protein { stroke: var(--plate-protein); }
+.plate__part--carbs { stroke: var(--plate-carbs); }
+.plate__part--fat { stroke: var(--plate-fat); }
+.is-plate .key::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: var(--space-2xs); border-radius: 2px; }
+.is-plate .key--protein::before { background: var(--plate-protein); }
+.is-plate .key--carbs::before { background: var(--plate-carbs); }
+.is-plate .key--fat::before { background: var(--plate-fat); }
+.turn, .plate--large, .readout__verdict { animation: turn var(--dur-long) var(--ease-out); }
+@keyframes turn { from { transform: perspective(300px) rotateY(80deg); opacity: 0; } }
+.readout__energy--plate { align-items: center; gap: var(--space-md); padding-block: var(--space-sm); }
+.readout__verdict { display: grid; justify-items: start; min-width: 0; }
+.readout__verdict strong { font: 700 var(--text-xl)/1.1 var(--font-display); }
+.readout__verdict .link-btn { padding: 0; }
+
 .label__top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-sm); }
 .label__title { font-size: var(--text-lg); line-height: 1.15; max-width: none; }
 .label__time { flex: none; font-size: var(--text-sm); color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
@@ -364,12 +393,19 @@ button.row__hit:active { background: var(--color-paper-3); }
 .sheet__head h2:focus { outline: none; }
 .sheet__body { display: grid; align-content: start; gap: var(--space-md); padding: 0 max(var(--space-md), env(safe-area-inset-right)) var(--space-lg) max(var(--space-md), env(safe-area-inset-left)); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 /* large text: the paired number fields stack once the sheet is under 20 of its own ems wide */
-.sheet__body { container-type: inline-size; }
+.sheet__body { container-type: inline-size; grid-auto-rows: max-content; }
 @container (max-width: 20em) { .fields { grid-template-columns: minmax(0, 1fr); } }
 .sheet__lead { color: var(--color-ink-2); }
 .sheet__actions { display: flex; gap: var(--space-xs); padding: var(--space-sm) var(--space-md) calc(var(--space-sm) + env(safe-area-inset-bottom)); border-top: var(--rule-hair) solid var(--color-rule); background: var(--color-paper); }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
+
+/* how each line of your own recipe was read */
+.read { display: grid; margin: 0; padding: 0; list-style: none; border-top: var(--rule-ink) solid var(--color-ink); }
+.read li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-sm); padding: var(--space-xs) 0; border-bottom: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); }
+.read__name { font-weight: 500; }
+.read__what { color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
+.read__odd .read__what { color: var(--color-error); }
 
 .sub { font-size: var(--text-section); margin-top: var(--space-xs); }
 .ingredients { display: grid; margin: 0; padding: 0; list-style: none; border-top: var(--rule-ink) solid var(--color-ink); }
@@ -415,7 +451,7 @@ button.row__hit:active { background: var(--color-paper-3); }
 .timer--done { background: var(--color-accent-soft); }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet, .sheet-scrim, .job--reading .job__thumb, .undo { animation: none; }
+  .sheet, .sheet-scrim, .job--reading .job__thumb, .undo, .turn, .plate--large, .readout__verdict { animation: none; }
   .meter__fill { transition: none; }
   .btn:active, .chip:active, .timer:active { transform: none; }
 }

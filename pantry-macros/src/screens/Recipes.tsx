@@ -3,11 +3,14 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { perMealTarget } from "../../shared/macros";
 import { findRecipes, WHENS, type When } from "../../shared/kitchen";
 import { cuisineLabel, cuisinesOf, rank, suggestRecipes } from "../../shared/recipes";
+import { minesFor } from "../../shared/mine";
+import { verdict } from "../../shared/plate";
 import type { Recipe } from "../../shared/types";
 import { ApiFailure, moreRecipes } from "../api";
 import { serverHasAi } from "../scanFlow";
 import { update, useStore } from "../store";
-import { Delta, Toggle } from "../ui";
+import { Delta, Icon, Plate, Toggle } from "../ui";
+import { writeMine } from "./MineSheet";
 import { RecipeSheet } from "./RecipeSheet";
 import { TargetsSheet, TargetsReadout } from "./Targets";
 
@@ -36,11 +39,15 @@ export function RecipesScreen() {
     () => suggestRecipes({ inventory: s.inventory, staples: s.staples, spices: s.spices, target, tolerance: s.targets.tolerance, allowExtras: browsing || s.allowExtras, browse: browsing }),
     [s.inventory, s.staples, s.spices, s.targets, s.allowExtras, browsing],
   );
+  const yours = useMemo(
+    () => minesFor(s.mine, { inventory: s.inventory, staples: s.staples, spices: s.spices, target, tolerance: s.targets.tolerance }),
+    [s.mine, s.inventory, s.staples, s.spices, s.targets],
+  );
   const pool = useMemo(() => {
     const titles = new Set(extra.map((r) => r.title.toLowerCase()));
-    if (browsing) return local; // already ordered: fewest things to buy first
-    return rank([...extra, ...local.filter((r) => !titles.has(r.title.toLowerCase()))]);
-  }, [local, extra, browsing]);
+    if (browsing) return [...yours, ...local]; // already ordered: fewest things to buy first
+    return [...yours, ...rank([...extra, ...local.filter((r) => !titles.has(r.title.toLowerCase()))])];
+  }, [local, yours, extra, browsing]);
   const [query, setQuery] = useState("");
   const [when, setWhen] = useState<When>("any");
   const recipes = useMemo(() => findRecipes(pool, query, when), [pool, query, when]);
@@ -50,8 +57,10 @@ export function RecipesScreen() {
   const pick = cuisine && groups.some((g) => g.cuisine === cuisine) ? cuisine : null;
   const inPick = (r: Recipe) => !pick || cuisineLabel(r.cuisine) === pick;
   const filtered = query.trim() !== "" || when !== "any";
-  const onTarget = recipes.filter((r) => r.fit.within && inPick(r));
-  const near = recipes.filter((r) => !r.fit.within && inPick(r));
+  const own = recipes.filter((r) => r.origin === "mine" && inPick(r));
+  const onTarget = recipes.filter((r) => r.origin !== "mine" && r.fit.within && inPick(r));
+  const near = recipes.filter((r) => r.origin !== "mine" && !r.fit.within && inPick(r));
+  const [finding, setFinding] = useState(false);
   const label = (r: Recipe) => <RecipeLabel key={r.id} recipe={r} tolerance={s.targets.tolerance} onOpen={() => setOpenId(r.id)} />;
   const open = pool.find((r) => r.id === openId) ?? s.saved.find((r) => r.id === openId) ?? null;
 
@@ -71,11 +80,15 @@ export function RecipesScreen() {
     <section class="screen" aria-labelledby="recipes-h">
       <header class="screen__head">
         <h1 id="recipes-h">Recipes</h1>
+        <button class="btn btn--quiet btn--small" onClick={() => writeMine()}>
+          <Icon.plus /> {s.draft ? "Finish yours" : "Add yours"}
+        </button>
       </header>
 
       <TargetsReadout onEdit={() => setTargetsOpen(true)} />
 
-      <div class="chips" role="group" aria-label="Which recipes">
+      <div class="source">
+      <div class="chips chips--wrap" role="group" aria-label="Which recipes">
         <button class="chip" aria-pressed={!browsing} disabled={s.inventory.length === 0} onClick={() => setView("pantry")}>
           From your pantry
         </button>
@@ -83,12 +96,24 @@ export function RecipesScreen() {
           All recipes
         </button>
       </div>
+        <button
+          class="icon-btn"
+          aria-label={finding ? "Close search" : "Search and filter"}
+          aria-expanded={finding}
+          onClick={() => {
+            if (finding) { setQuery(""); setWhen("any"); }
+            setFinding(!finding);
+          }}
+        >
+          {finding ? <Icon.close /> : <Icon.search />}
+        </button>
+      </div>
 
-      <div class="find">
+      {finding && <div class="find">
         <label class="visually-hidden" for="find-q">
           Search recipes
         </label>
-        <input id="find-q" class="input" type="search" value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} placeholder="Search recipes" autoComplete="off" enterKeyHint="search" />
+        <input id="find-q" ref={(el) => { if (el && !el.dataset.met) { el.dataset.met = "1"; el.focus(); } }} class="input" type="search" value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} placeholder="Search recipes" autoComplete="off" enterKeyHint="search" />
         <label class="visually-hidden" for="find-when">
           Meal or time
         </label>
@@ -99,7 +124,7 @@ export function RecipesScreen() {
             </option>
           ))}
         </select>
-      </div>
+      </div>}
 
       {groups.length > 1 && (
         <div class="chips" role="group" aria-label="Cuisine">
@@ -155,6 +180,22 @@ export function RecipesScreen() {
         </>
       ) : (
         <>
+          {own.length > 0 && (
+            <>
+              <h2 class="list-head">
+                <span>Yours</span>
+                <span class="list-head__count num">{own.length}</span>
+              </h2>
+              <ul class="labels" role="list">
+                {own.slice(0, pick || query ? undefined : 3).map(label)}
+              </ul>
+              {!pick && !query && own.length > 3 && (
+                <a class="btn btn--quiet btn--small" href="#saved" onClick={go("saved")}>
+                  See all {own.length} of yours
+                </a>
+              )}
+            </>
+          )}
           <h2 class="list-head">
             <span>On target{pick ? `: ${pick}` : ""}</span>
             <span class="list-head__count num">{onTarget.length}</span>
@@ -203,36 +244,40 @@ export function RecipesScreen() {
 }
 
 export function RecipeLabel(props: { recipe: Recipe; tolerance: number; onOpen: () => void }) {
+  const { plate } = useStore();
   const r = props.recipe;
   const m = r.perServing;
   return (
-    <li class="label">
-      <button class="label__hit" onClick={props.onOpen} aria-label={`${r.title}, ${Math.round(m.kcal)} kcal, ${Math.round(m.protein)} g protein. Open recipe`} />
+    <li class={`label${plate ? " is-plate" : ""}`}>
+      <button class="label__hit" onClick={props.onOpen} aria-label={`${r.title}, ${plate ? verdict(r.fit).toLowerCase() : `${Math.round(m.kcal)} kcal`}, ${Math.round(m.protein)} g protein. Open recipe`} />
       <div class="label__top">
         <h3 class="label__title">{r.title}</h3>
         <span class="label__time">{r.minutes} min</span>
       </div>
       <div class="label__figures">
-        <span class="label__kcal">
-          <span class="num">{Math.round(m.kcal)}</span>
-          <span class="label__unit">kcal</span>
-        </span>
+        {plate ? <Plate macros={m} /> : (
+          <span class="label__kcal">
+            <span class="num">{Math.round(m.kcal)}</span>
+            <span class="label__unit">kcal</span>
+          </span>
+        )}
         <dl class="label__macros">
           <div>
-            <dt>Protein</dt>
+            <dt class="key key--protein">Protein</dt>
             <dd class="num">{Math.round(m.protein)} g</dd>
           </div>
           <div>
-            <dt>Carbs</dt>
+            <dt class="key key--carbs">Carbs</dt>
             <dd class="num">{Math.round(m.carbs)} g</dd>
           </div>
           <div>
-            <dt>Fat</dt>
+            <dt class="key key--fat">Fat</dt>
             <dd class="num">{Math.round(m.fat)} g</dd>
           </div>
         </dl>
-        {!r.fit.within && <span class="label__off num">{Math.round(r.fit.worstPct)}% off</span>}
+        {!plate && !r.fit.within && <span class="label__off num">{Math.round(r.fit.worstPct)}% off</span>}
       </div>
+      {plate && !r.fit.within && <p class="label__buy">{verdict(r.fit)}</p>}
       {r.extras.length > 0 && <p class="label__buy">To buy: {r.extras.join(", ").toLowerCase()}</p>}
     </li>
   );

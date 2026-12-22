@@ -57,7 +57,8 @@ export interface Recipe {
   perServing: Macros;
   fit: { within: boolean; worstPct: number; deltas: Macros };
   extras: string[]; // names to buy
-  origin: "local" | "llm";
+  origin: "local" | "llm" | "mine";
+  uncounted?: string[]; // in your own recipe, what the food tables do not hold
   meal?: ("breakfast" | "lunch" | "dinner")[];
   cuisine?: string; // library recipes only; ideas from the model have none
 }
