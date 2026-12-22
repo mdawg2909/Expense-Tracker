@@ -3,7 +3,7 @@ import { dayKey, daysBetween, dayTarget, eatBy, eatenOn, eatPortion, type Entry 
 import { FOOD_BY_ID, type Macros } from "../../shared/foods";
 import { refreshed } from "../../shared/kitchen";
 import { minesFor } from "../../shared/mine";
-import { aheadOf, mealAt, pickMeals } from "../../shared/plan";
+import { aheadOf, mealAt, offer } from "../../shared/plan";
 import { quickMeals } from "../../shared/quick";
 import { suggestRecipes } from "../../shared/recipes";
 import type { Recipe } from "../../shared/types";
@@ -35,9 +35,8 @@ export function TodayScreen() {
   const picks = useMemo(() => {
     const recent = s.diary.filter((e) => e.recipeId && daysBetween(e.at, now) <= 3).map((e) => e.recipeId!);
     const pool = [...minesFor(s.mine, engine).filter((r) => r.extras.length === 0 || empty), ...suggestRecipes({ ...engine, allowExtras: empty, browse: empty })];
-    const rs = pickMeals(pool, { hour: new Date(now).getHours(), soon, recent });
-    // a pantry too bare for a proper dish: show the ones that need the shortest shop instead of nothing
-    return rs.length ? rs : pickMeals(suggestRecipes({ ...engine, allowExtras: true, browse: true }), { hour: new Date(now).getHours(), soon, recent });
+    // what the pantry makes with enough protein, then dishes that need a shop
+    return offer(pool, suggestRecipes({ ...engine, allowExtras: true, browse: true }), { hour: new Date(now).getHours(), soon, recent, tolerance: engine.tolerance });
   }, [engine, soon, now, s.mine, s.diary, empty]);
 
   const planned = aheadOf(s.plan?.meals ?? [], today).find((m) => m.day === today)?.recipe;

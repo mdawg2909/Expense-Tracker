@@ -15,6 +15,7 @@ import { writeMine } from "./MineSheet";
 import { RecipeSheet } from "./RecipeSheet";
 import { TargetsSheet, TargetsReadout } from "./Targets";
 import { SavedView } from "./Saved";
+import { enoughProtein, proteinFloor } from "../../shared/plan";
 import { quickMeals } from "../../shared/quick";
 import { QuickView } from "./Quick";
 
@@ -48,15 +49,17 @@ export function RecipesScreen() {
     () => minesFor(s.mine, engine),
     [s.mine, engine],
   );
+  const enough = (r: Recipe) => enoughProtein(r, s.targets.tolerance);
   const pool = useMemo(() => {
     const titles = new Set(extra.map((r) => r.title.toLowerCase()));
-    if (browsing) return [...yours, ...local]; // already ordered: fewest things to buy first
+    if (browsing) return [...yours, ...local.filter(enough), ...local.filter((r) => !enough(r))]; // fewest things to buy first, short on protein last
     return [...yours, ...rank([...extra, ...local.filter((r) => !titles.has(r.title.toLowerCase()))])];
-  }, [local, yours, extra, browsing]);
+  }, [local, yours, extra, browsing, s.targets.tolerance]);
   const [query, setQuery] = useState("");
   const [when, setWhen] = useState<When>("any");
   const recipes = useMemo(() => findRecipes(pool, query, when), [pool, query, when]);
   const [nearAll, setNearAll] = useState(false);
+  const [lowOpen, setLowOpen] = useState(false);
   const [cuisine, setCuisine] = useState<string | null>(null);
   const groups = useMemo(() => cuisinesOf(recipes), [recipes]);
   const pick = cuisine && groups.some((g) => g.cuisine === cuisine) ? cuisine : null;
@@ -64,7 +67,8 @@ export function RecipesScreen() {
   const filtered = query.trim() !== "" || when !== "any";
   const own = recipes.filter((r) => r.origin === "mine" && inPick(r));
   const onTarget = recipes.filter((r) => r.origin !== "mine" && r.fit.within && inPick(r));
-  const near = recipes.filter((r) => r.origin !== "mine" && !r.fit.within && inPick(r));
+  const near = recipes.filter((r) => r.origin !== "mine" && !r.fit.within && enough(r) && inPick(r));
+  const low = recipes.filter((r) => r.origin !== "mine" && !r.fit.within && !enough(r) && inPick(r));
   const [finding, setFinding] = useState(false);
   const label = (r: Recipe) => <RecipeLabel key={r.id} recipe={r} soon={soon} onOpen={() => setOpenId(r.id)} />;
   const quick = useMemo(() => (view === "quick" ? quickMeals(engine, new Date().getHours(), yours) : null), [view, engine, yours]);
@@ -123,7 +127,7 @@ export function RecipesScreen() {
         </button>}
       </div>
 
-      {view === "saved" ? <SavedView mine={yours} saved={saved} soon={soon} onOpen={setOpenId} onBrowse={() => setView("all")} /> : quick ? <QuickView quick={quick} label={label} /> : <>
+      {view === "saved" ? <SavedView mine={yours} saved={saved} soon={soon} onOpen={setOpenId} onBrowse={() => setView("all")} /> : quick ? <QuickView quick={quick} floor={proteinFloor(target, s.targets.tolerance)} label={label} /> : <>
       {finding && <div class="find">
         <label class="visually-hidden" for="find-q">
           Search recipes
@@ -235,6 +239,21 @@ export function RecipesScreen() {
               )}
             </>
           )}
+          {low.length > 0 && (lowOpen || query.trim() !== "" ? (
+            <>
+              <h2 class="list-head">
+                <span>Low on protein</span>
+                <span class="list-head__count num">{low.length}</span>
+              </h2>
+              <ul class="labels" role="list">
+                {low.map(label)}
+              </ul>
+            </>
+          ) : (
+            <button class="btn btn--quiet btn--small" onClick={() => setLowOpen(true)}>
+              Show {low.length} low on protein
+            </button>
+          ))}
           <div class="panel">
             <Toggle label="Allow up to 3 extras" hint="Recipes may add a few things to buy" checked={s.allowExtras} onChange={(v) => update(() => ({ allowExtras: v }))} />
           </div>

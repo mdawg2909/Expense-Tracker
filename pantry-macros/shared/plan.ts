@@ -1,5 +1,5 @@
 /** Choosing: one dish for now, or a week of them that share a shop. */
-import { FOOD_BY_ID } from "./foods";
+import { FOOD_BY_ID, type Macros } from "./foods";
 import { heldOf } from "./kitchen";
 import { takeOut } from "./pantry";
 import { familyOf, suggestRecipes, type EngineInput } from "./recipes";
@@ -19,6 +19,27 @@ export function pickMeals(recipes: Recipe[], ctx: { hour: number; soon: string[]
     r.extras.length * 4 -
     ctx.soon.filter((id) => r.ingredients.some((i) => i.foodId === id)).length * 3;
   return recipes.map((r, i) => ({ r, s: score(r), i })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.r);
+}
+
+/** Protein is the number people cook for here: short of it by more than your tolerance, a dish is not offered. */
+export const enoughProtein = (r: Recipe, tolerance: number) => r.fit.deltas.protein >= -tolerance - 1e-9 || r.perServing.protein >= PLATEFUL;
+/** Grams of protein that are plenty for one plate, however much the day still has to go. */
+const PLATEFUL = 60;
+export const proteinFloor = (target: Macros, tolerance: number) => Math.min(PLATEFUL, Math.round(target.protein * (1 - tolerance / 100)));
+
+/**
+ * What Today offers: right for the hour and with enough protein, from your
+ * own food first, then from the library with a shop.
+ */
+export function offer(own: Recipe[], library: Recipe[], ctx: { hour: number; soon: string[]; recent: string[]; tolerance: number }): Recipe[] {
+  const meal = mealAt(ctx.hour);
+  const good = (r: Recipe) => (!r.meal || r.meal.includes(meal)) && enoughProtein(r, ctx.tolerance);
+  const mine = pickMeals(own.filter(good), ctx);
+  const have = new Set(mine.map((r) => r.id));
+  const all = [...mine, ...pickMeals(library.filter((r) => good(r) && !have.has(r.id)), ctx)];
+  if (all.length) return all;
+  // nothing reaches it: the most protein there is, for this time of day
+  return [...own, ...library].filter((r) => !r.meal || r.meal.includes(meal)).sort((a, b) => b.perServing.protein - a.perServing.protein).slice(0, 12);
 }
 
 export interface PlanInput extends Omit<EngineInput, "allowExtras" | "browse" | "servings"> {
@@ -104,7 +125,8 @@ export function planMeals(input: PlanInput): Plan {
     for (const [rankAt, r] of options.entries()) {
       const score =
         (r.fit.within ? 0 : 20 + r.fit.worstPct / 10) +
-        missing(r, input.servings, inventory).length * 1.2 +
+        (enoughProtein(r, input.tolerance) ? 0 : 100) +
+        missing(r, input.servings, inventory).length * 2 +
         count((o) => familyOf(o.id) === familyOf(r.id)) * 12 +
         count((o) => o.cuisine === r.cuisine) * 2.5 +
         count((o) => mainOf(o) === mainOf(r)) * 0.9 +

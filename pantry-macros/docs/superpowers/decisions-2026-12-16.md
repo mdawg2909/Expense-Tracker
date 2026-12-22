@@ -72,3 +72,10 @@ Every judgement call taken on your behalf, in order, with what it costs if it wa
 - Known gap: at High protein, few vegetarian and no vegan dishes land within 10%.
 - Ruling: Low carb was replaced by Quick meals at the user's request. With real shops it had listed pasta, rice and toast as near misses. Anyone on it moves to High protein; custom numbers are untouched.
 - Ruling: a quick meal is 20 minutes or less with nothing left overnight, so overnight oats are not one.
+
+## 2026-12-22: protein is a floor
+
+- A target only ordered the list, so High protein offered beans on toast (39 g against 67 g). Now a dish must come within your tolerance on protein to be offered in Quick, on Today or in the week plan. In the pantry list the rest sit behind "Show N low on protein"; in All they come last. Your own recipes are never hidden from Quick or the lists.
+- 60 g on one plate always counts, so a day with a lot of protein left still has something to cook. If nothing reaches the floor, Today shows the most protein there is.
+- 36 quick dishes added (shared/templates/quick.ts), built around the protein: 30 at 15 minutes or less, some from mince, bread, beans, pasta and tins alone, two with tofu. Macros come from the same CoFID and USDA table.
+- The week plan weighs shared ingredients more (2, was 1.2), as more dishes to pick from had made the shopping list longer.

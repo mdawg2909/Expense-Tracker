@@ -5,7 +5,7 @@ import type { Recipe } from "../../shared/types";
 const FIRST = 6;
 
 /** Quick meals: a view on Recipes. What you can cook now, then what needs a shop. */
-export function QuickView(props: { quick: Quick; label: (r: Recipe) => preact.JSX.Element }) {
+export function QuickView(props: { quick: Quick; floor: number; label: (r: Recipe) => preact.JSX.Element }) {
   const q = props.quick;
   const [all, setAll] = useState<string[]>([]);
   const groups = [
@@ -15,6 +15,10 @@ export function QuickView(props: { quick: Quick; label: (r: Recipe) => preact.JS
   ].filter((g) => g.list.length);
   return (
     <>
+      <p class="note">
+        20 minutes or less, with at least <span class="num">{props.floor} g</span> of protein{q.ready.some((r) => r.origin === "mine") ? ", plus your own recipes." : " each."}
+        {q.ready.length === 0 && " Your pantry makes none yet, so these need a shop."}
+      </p>
       {groups.map((g) => {
         const open = all.includes(g.name);
         return (
